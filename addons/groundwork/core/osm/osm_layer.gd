@@ -237,6 +237,11 @@ static func _material_file(
 		var existing := ResourceLoader.load(path)
 		if existing is Material:
 			return existing
+	if FileAccess.file_exists(path):
+		result.fail(
+			GwImportResult.ErrorCode.OUTPUT_EXISTS, "Cannot reuse existing material: " + path
+		)
+		return null
 	var m := _plain_material(color, roughness)
 	builder.save_resource(m, path, result)
 	return m

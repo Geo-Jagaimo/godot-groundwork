@@ -36,7 +36,8 @@ res://geo/<name>/
 │                            └── Roads → Residential, Primary, …（道路クラスごとの MeshInstance3D）
 ├── georef.tres            GwGeoReference: 原点・スケール・帰属表示
 ├── heightfield.res        GwHeightfield: 標高グリッド全体
-├── import_request.tres    同じ範囲・設定で再取り込みするための全パラメータ
+├── import_request.tres    再取り込み用の設定（上書き許可は保存しません）
+├── .groundwork-files.json 生成ファイルの一覧とハッシュ
 ├── ATTRIBUTION.md         帰属表示
 ├── terrain/               chunk_XXX_YYY.mesh / _lod1.mesh / .png / _collision.res
 ├── buildings/             chunk_XXX_YYY.mesh / _collision.res, building_material.tres
@@ -50,6 +51,15 @@ res://geo/<name>/
 - メッシュとコリジョンは同じ高さ配列から作るので一致します。
 - PNG テクスチャはエディタのインポートパイプラインに乗ります（VRAM 圧縮・mipmap）。
 - シーンには帰属表示ラベル（`CanvasLayer`）が入ります。消す場合は別の場所（クレジット等）に表示してください。
+
+### 再取り込み時のファイル保護
+
+同じ名前で上書きすると、前回の生成後に変更されていないファイルだけを更新し、
+シーンの保存に成功した後で不要な生成ファイルを整理します。編集したマテリアルは引き続き使えます。
+`.groundwork-files.json` は出力フォルダと一緒に保管してください。
+
+更新先に手編集したファイルや生成記録のないファイルがあると、書き込み前に停止します。
+旧版で作ったフォルダでも同様です。この場合は別の名前で取り込み、必要な編集を移してください。
 
 ## 座標系
 
