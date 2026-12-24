@@ -165,9 +165,15 @@ func _generate(plan: GwImportPlan, result: GwImportResult) -> BuildData:
 	var req := plan.request
 	var fetcher := GwTileFetcher.new(host_node, cache)
 	fetcher.concurrency = concurrency
+	fetcher.remote_limit = GwImportPlan.MAX_TILES
 	fetcher.user_agent = user_agent
 	fetcher.api_keys = api_keys
 	var data := await _generate_with(fetcher, plan, result)
+	result.stats["remote_tile_jobs"] = fetcher.remote_started
+	if fetcher.remote_skipped > 0:
+		result.warnings.append(
+			"Tile budget reached. Skipped %d remote tiles." % fetcher.remote_skipped
+		)
 	fetcher.dispose()
 	if data == null and result.error_code == GwImportResult.ErrorCode.NONE:
 		result.fail(GwImportResult.ErrorCode.CANCELLED, "Import cancelled.")
@@ -201,12 +207,17 @@ func _generate_with(
 	unavailable.append_array(fetched["missing"])
 	unavailable.append_array(fetched["failed"])
 	var parent_data := {}
-	if not unavailable.is_empty():
+	# Reserve planned imagery jobs before trying lower-resolution elevation.
+	if req.imagery_provider != null and not req.imagery_provider.is_local():
+		fetcher.remote_limit -= plan.imagery_tiles.get_area()
+	var pending := unavailable.duplicate()
+	var parent_count := 0
+	for depth in PARENT_LEVELS:
+		if pending.is_empty() or plan.elevation_zoom - depth <= ep.min_zoom:
+			break
 		var parents := {}
-		for t in unavailable:
-			for dz in range(1, PARENT_LEVELS + 1):
-				if t.z - dz >= ep.min_zoom:
-					parents[Vector3i(t.x >> dz, t.y >> dz, t.z - dz)] = true
+		for t in pending:
+			parents[Vector3i(t.x >> 1, t.y >> 1, t.z - 1)] = true
 		var parent_list: Array[Vector3i] = []
 		parent_list.assign(parents.keys())
 		var parent_fetched: Dictionary = await fetcher.fetch_tiles(
@@ -214,7 +225,12 @@ func _generate_with(
 		)
 		if parent_fetched["cancelled"] or token.is_cancelled():
 			return null
-		parent_data = parent_fetched["data"]
+		parent_count += parent_list.size()
+		parent_data.merge(parent_fetched["data"])
+		pending.assign(parent_fetched["missing"])
+		pending.append_array(parent_fetched["failed"])
+	result.stats["parent_tiles"] = parent_count
+	fetcher.remote_limit = GwImportPlan.MAX_TILES
 	logger.info(
 		(
 			"Elevation tiles: %d ok, %d unavailable, %d lower-zoom tiles fetched"
@@ -349,47 +365,47 @@ func _generate_with(
 	var colors := bytes_by_tile.is_empty()
 	var collision := req.generate_collision
 	var lod_levels := clampi(req.lod_levels, 0, 3)
-	var built := await run_parallel(
-		"meshes",
-		cells.size(),
-		func(i: int) -> Variant:
-			var lods := []
-			for level in range(1, lod_levels + 1):
-				var lod_step := 1 << level
-				# Deep enough to cover the error of the coarser level.
-				var skirt := hf.cell_size * lod_step * 2.0
-				lods.append(
-					GwTerrainChunkBuilder.build_lod_arrays(hf, cells[i], lod_step, colors, skirt)
-				)
-			return [
-				GwTerrainChunkBuilder.build_arrays(hf, cells[i], colors),
-				(
-					GwTerrainChunkBuilder.build_collision_heights(hf, cells[i])
-					if collision
-					else PackedFloat32Array()
-				),
-				lods,
-			]
-	)
-	if token.is_cancelled():
-		return null
-	var tree := _tree()
-	for i in cells.size():
-		data.meshes.append(GwTerrainChunkBuilder.create_mesh(built[i][0]))
-		var lods: Array[ArrayMesh] = []
-		for arrays: Array in built[i][2]:
-			lods.append(GwTerrainChunkBuilder.create_mesh(arrays))
-		data.lod_meshes.append(lods)
-		data.shapes.append(
-			(
-				GwTerrainChunkBuilder.create_collision_shape(cells[i], built[i][1])
-				if collision
-				else null
+	var make_chunk := func(i: int) -> Variant:
+		var lods := []
+		for level in range(1, lod_levels + 1):
+			var lod_step := 1 << level
+			# Deep enough to cover the error of the coarser level.
+			var skirt := hf.cell_size * lod_step * 2.0
+			lods.append(
+				GwTerrainChunkBuilder.build_lod_arrays(hf, cells[i], lod_step, colors, skirt)
 			)
-		)
-		built[i] = null
-		if i % MAIN_THREAD_BATCH == MAIN_THREAD_BATCH - 1:
-			await tree.process_frame
+		return [
+			GwTerrainChunkBuilder.build_arrays(hf, cells[i], colors),
+			(
+				GwTerrainChunkBuilder.build_collision_heights(hf, cells[i])
+				if collision
+				else PackedFloat32Array()
+			),
+			lods,
+		]
+	var tree := _tree()
+	for start in range(0, cells.size(), MAIN_THREAD_BATCH):
+		var count := mini(MAIN_THREAD_BATCH, cells.size() - start)
+		var built := await run_parallel("meshes", count, make_chunk, start, cells.size())
+		if token.is_cancelled():
+			return null
+		for i in count:
+			data.meshes.append(GwTerrainChunkBuilder.create_mesh(built[i][0]))
+			var lods: Array[ArrayMesh] = []
+			for arrays: Array in built[i][2]:
+				lods.append(GwTerrainChunkBuilder.create_mesh(arrays))
+			data.lod_meshes.append(lods)
+			data.shapes.append(
+				(
+					GwTerrainChunkBuilder.create_collision_shape(cells[start + i], built[i][1])
+					if collision
+					else null
+				)
+			)
+		built.clear()
+		await tree.process_frame
+		if token.is_cancelled():
+			return null
 
 	# 6. Chunk textures.
 	if not bytes_by_tile.is_empty():
@@ -707,7 +723,11 @@ static func _attribution_overlay(text: String) -> CanvasLayer:
 ## Runs fn(i) for i in [0, count) on WorkerThreadPool while the main thread keeps
 ## processing frames. Returns the results in order (null where skipped). Also
 ## used by GwOsmLayer.
-func run_parallel(stage: String, count: int, fn: Callable) -> Array:
+func run_parallel(
+	stage: String, count: int, fn: Callable, offset: int = 0, total: int = 0
+) -> Array:
+	if total == 0:
+		total = count
 	var results := []
 	results.resize(count)
 	if count == 0:
@@ -718,7 +738,7 @@ func run_parallel(stage: String, count: int, fn: Callable) -> Array:
 	var task := func(i: int) -> void:
 		var value: Variant = null
 		if not cancel_token.is_cancelled():
-			value = fn.call(i)
+			value = fn.call(offset + i)
 		mutex.lock()
 		results[i] = value
 		state["done"] += 1
@@ -730,10 +750,10 @@ func run_parallel(stage: String, count: int, fn: Callable) -> Array:
 		mutex.lock()
 		var done: int = state["done"]
 		mutex.unlock()
-		emit_progress(stage, done, count)
+		emit_progress(stage, offset + done, total)
 		await tree.process_frame
 	WorkerThreadPool.wait_for_group_task_completion(id)
-	emit_progress(stage, count, count)
+	emit_progress(stage, offset + count, total)
 	logger.debug("%s: %d items in %d ms" % [stage, count, Time.get_ticks_msec() - started])
 	return results
 

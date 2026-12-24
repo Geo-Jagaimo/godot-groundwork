@@ -109,3 +109,13 @@ func test_query_includes_water_only_when_asked() -> void:
 	var q := GwOverpassClient.build_query(bbox, false, false, 60, true)
 	assert_str(q).contains('way["natural"="water"]')
 	assert_str(q).contains('way["waterway"~"^(river|stream|canal|drain|ditch)$"]')
+
+
+func test_budget_discards_partial_water_geometry() -> void:
+	var lake := _area([Vector2(-60, -60), Vector2(60, -60), Vector2(60, 60)])
+	var out := GwWaterBuilder.build([lake], [], _slope(), 6)
+	assert_bool(out["over_budget"]).is_true()
+	assert_object(out["arrays"]).is_null()
+	var line := GwOsmParser.WaterLine.new()
+	line.points = PackedVector2Array([Vector2(-80, 0), Vector2(80, 10)])
+	assert_bool(GwWaterBuilder.build([], [line], _slope(), 3)["over_budget"]).is_true()

@@ -47,6 +47,11 @@ var imagery_tiles := Rect2i()
 var chunks := Vector2i.ZERO
 var triangle_count := 0
 var estimated_download_bytes := 0
+var estimated_terrain_bytes := 0
+var estimated_mesh_bytes := 0
+var estimated_lod_bytes := 0
+var estimated_collision_bytes := 0
+var estimated_imagery_bytes := 0
 
 
 static func from_request(req: GwImportRequest, api_keys: Dictionary = {}) -> GwImportPlan:
@@ -136,6 +141,7 @@ func describe() -> String:
 		parts.append("OSM %s" % " + ".join(what))
 	parts.append("%d chunks" % chunk_count())
 	parts.append("%s triangles" % _si(triangle_count))
+	parts.append(_memory_summary())
 	var mb := estimated_download_bytes / 1.0e6
 	parts.append(("~%.1f MB download" if mb < 10.0 else "~%.0f MB download") % mb)
 	return " / ".join(parts)
@@ -262,8 +268,59 @@ func _compute(api_keys: Dictionary) -> void:
 			)
 
 	_check_tile_count()
+	_check_memory(raw_w, raw_h)
 	if req.includes_osm():
 		_check_osm()
+
+
+func _memory_summary() -> String:
+	const MIB := 1048576.0
+	var fmt := "Terrain ~%.0f MiB incl. meshes %.0f, LOD %.0f, collision %.0f, imagery %.0f MiB"
+	return (
+		fmt
+		% [
+			estimated_terrain_bytes / MIB,
+			estimated_mesh_bytes / MIB,
+			estimated_lod_bytes / MIB,
+			estimated_collision_bytes / MIB,
+			estimated_imagery_bytes / MIB
+		]
+	)
+
+
+func _check_memory(raw_w: int, raw_h: int) -> void:
+	# Count shared borders once per chunk. Allow for vertex attributes, indices,
+	# worker arrays and a second copy held by the rendering server.
+	var samples := (grid_width - 1 + chunks.x) * (grid_height - 1 + chunks.y)
+	estimated_mesh_bytes = samples * 72 * 2
+	for level in range(1, clampi(request.lod_levels, 0, 3) + 1):
+		var step := float(1 << level)
+		# Extra rows and columns cover rounding, duplicated edges and skirts.
+		var cols := ceili((grid_width - 1) / step) + 4 * chunks.x
+		var rows := ceili((grid_height - 1) / step) + 4 * chunks.y
+		estimated_lod_bytes += cols * rows * 72 * 2
+	if request.generate_collision:
+		estimated_collision_bytes = samples * 8
+	if imagery_zoom >= 0:
+		var scale := create_compositor().px_per_cell
+		# Include composition before resizing, mipmaps and uploaded textures.
+		var width := ceili((grid_width - 1) * scale) + 2 * chunks.x
+		var height := ceili((grid_height - 1) * scale) + 2 * chunks.y
+		estimated_imagery_bytes = width * height * 12
+	# Raw decoding, stitching, gap filling and the resulting heightfield.
+	estimated_terrain_bytes = (
+		raw_w * raw_h * 24
+		+ estimated_mesh_bytes
+		+ estimated_lod_bytes
+		+ estimated_collision_bytes
+		+ estimated_imagery_bytes
+		+ estimated_download_bytes
+	)
+	if estimated_terrain_bytes > request.terrain_budget_mib * 1048576:
+		var hint := "Reduce the area, use coarser resolution or reduce imagery detail."
+		errors.append(
+			"%s. Budget: %d MiB. %s" % [_memory_summary(), request.terrain_budget_mib, hint]
+		)
 
 
 ## Tiles to download from servers; local providers (files) do not count.

@@ -163,6 +163,13 @@ func generate(
 		if builder.token.is_cancelled():
 			return
 		var w: Dictionary = water[0]
+		if w.get("over_budget", false):
+			result.warnings.append(
+				(
+					"Water exceeded the %d vertex limit and was skipped. Select a smaller area."
+					% GwWaterBuilder.MAX_VERTICES
+				)
+			)
 		if w["arrays"] != null:
 			water_mesh = GwTerrainChunkBuilder.create_mesh(w["arrays"])
 		result.stats["water_areas"] = w["areas"]

@@ -11,6 +11,7 @@ extends RefCounted
 
 ## Width in metres per waterway=* line value.
 const LINE_WIDTHS := {"river": 12.0, "canal": 8.0, "stream": 3.0, "drain": 2.0, "ditch": 1.5}
+const MAX_VERTICES := 1500000
 const LIFT := 0.1
 ## Metres per texture repeat.
 const TEXTURE_SCALE := 25.0
@@ -19,7 +20,9 @@ const COLOR := Color(0.1, 0.25, 0.33)
 
 ## Mesh arrays for all water. Returns {"arrays": Array or null, "areas": int,
 ## "lines": int}.
-static func build(areas: Array, lines: Array, hf: GwHeightfield) -> Dictionary:
+static func build(
+	areas: Array, lines: Array, hf: GwHeightfield, vertex_limit: int = MAX_VERTICES
+) -> Dictionary:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()
@@ -33,7 +36,7 @@ static func build(areas: Array, lines: Array, hf: GwHeightfield) -> Dictionary:
 			var pts: PackedVector2Array = tri["points"]
 			var idx: PackedInt32Array = tri["indices"]
 			for t in range(0, idx.size(), 3):
-				_add_draped_triangle(
+				if not _add_draped_triangle(
 					pts[idx[t]],
 					pts[idx[t + 1]],
 					pts[idx[t + 2]],
@@ -42,14 +45,24 @@ static func build(areas: Array, lines: Array, hf: GwHeightfield) -> Dictionary:
 					verts,
 					normals,
 					uvs,
-					indices
-				)
+					indices,
+					vertex_limit
+				):
+					return _over_budget()
 			if not idx.is_empty():
 				built_areas += 1
 	var built_lines := 0
 	for line: GwOsmParser.WaterLine in lines:
+		# Bound the temporary resampled polyline before allocating it.
+		var points := 1
+		for i in range(1, line.points.size()):
+			points += ceili(line.points[i - 1].distance_to(line.points[i]) / GwRoadBuilder.STEP)
+			if points > vertex_limit:
+				return _over_budget()
 		var half := float(LINE_WIDTHS.get(line.waterway, 3.0)) / 2.0
 		for run in GwRoadBuilder.clip(GwRoadBuilder.resample(line.points), rect):
+			if verts.size() + 3 * run.size() > vertex_limit:
+				return _over_budget()
 			GwRoadBuilder.add_ribbon(run, half, LIFT, hf, verts, normals, uvs, indices)
 			built_lines += 1
 	return {
@@ -57,6 +70,10 @@ static func build(areas: Array, lines: Array, hf: GwHeightfield) -> Dictionary:
 		"areas": built_areas,
 		"lines": built_lines,
 	}
+
+
+static func _over_budget() -> Dictionary:
+	return {"arrays": null, "areas": 0, "lines": 0, "over_budget": true}
 
 
 ## Pieces of [param outer] minus [param holes] inside [param rect], as
@@ -98,8 +115,9 @@ static func _add_draped_triangle(
 	verts: PackedVector3Array,
 	normals: PackedVector3Array,
 	uvs: PackedVector2Array,
-	indices: PackedInt32Array
-) -> void:
+	indices: PackedInt32Array,
+	vertex_limit: int
+) -> bool:
 	var stack: Array[PackedVector2Array] = [PackedVector2Array([a, b, c])]
 	var limit := max_edge * max_edge
 	while not stack.is_empty():
@@ -121,9 +139,12 @@ static func _add_draped_triangle(
 				stack.append(PackedVector2Array([t[0], t[1], m]))
 				stack.append(PackedVector2Array([m, t[1], t[2]]))
 			continue
+		if verts.size() + 3 > vertex_limit:
+			return false
 		var s := verts.size()
 		for p in t:
 			verts.append(Vector3(p.x, hf.sample(p) + LIFT, p.y))
 			normals.append(Vector3.UP)
 			uvs.append(p / TEXTURE_SCALE)
 		GwMeshUtil.add_triangle(indices, verts, s, s + 1, s + 2, Vector3.UP)
+	return true
