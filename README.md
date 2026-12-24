@@ -1,297 +1,250 @@
 # Godot-Groundwork
 
-Pick an area on a map inside the Godot editor and get a **walkable scene of the real
-world** — terrain mesh with distance LOD, collision, aerial imagery and OpenStreetMap
-buildings, roads and water — built only from standard Godot nodes. Export it to glTF, or
-load places while your game runs. Pure GDScript: no GDExtension, no GDAL, no other addons.
+**English** · [日本語](https://github.com/Geo-Jagaimo/godot-groundwork/blob/main/README.ja.md) · Godot 4.4+ · GDScript · [MIT](LICENSE)
 
-![Mt. Fuji summit imported with Godot-Groundwork](docs/preview.png)
+**Select a place on a map in Godot and turn it into a 3D scene.** Groundwork builds terrain meshes and collision shapes from elevation tiles. Add aerial imagery and OpenStreetMap (OSM) buildings, roads and water, then instance the scene in your game or export it to glTF.
 
-<sub>Mt. Fuji summit, 3 km × 3 km. 出典：国土地理院「地理院タイル（標高タイル DEM10B、全国最新写真（シームレス））」を加工して作成</sub>
+| Mt. Fuji summit · 3 km × 3 km | Shibuya Station · Buildings and roads |
+| --- | --- |
+| ![Mt. Fuji's crater and slopes textured with aerial imagery](https://raw.githubusercontent.com/Geo-Jagaimo/godot-groundwork/main/docs/preview.png) | ![Building and road meshes over aerial imagery of Shibuya Station](https://raw.githubusercontent.com/Geo-Jagaimo/godot-groundwork/main/docs/preview_osm.png) |
 
-![Shibuya with OpenStreetMap buildings and roads](docs/preview_osm.png)
+<sub>Both previews use processed [GSI Tiles](https://maps.gsi.go.jp/development/ichiran.html) from the Geospatial Information Authority of Japan. Elevation comes from DEM10B for Mt. Fuji and DEM5A for Shibuya. Both use seamless aerial photos. Shibuya buildings and roads [© OpenStreetMap contributors (ODbL)](https://www.openstreetmap.org/copyright).</sub>
 
-<sub>Shibuya station area. Buildings and roads [© OpenStreetMap contributors (ODbL)](https://www.openstreetmap.org/copyright). 出典：国土地理院「地理院タイル（標高タイル DEM5A、全国最新写真（シームレス））」を加工して作成</sub>
+[First import](#first-import) · [Terrain and city layers](#terrain-and-city-layers) · [Re-importing](#re-importing) · [Scripting](#scripting) · [Distribution and credits](#distribution-and-credits) · [Network settings](#network-and-settings) · [Troubleshooting](#troubleshooting) · [Development](#development)
 
-## Quick start
+## First import
 
-1. Copy `addons/groundwork/` into your project and enable **Godot-Groundwork** in
-   *Project → Project Settings → Plugins*. A **Geo** dock appears on the right.
-2. Enter `lat, lon` or `z/x/y` (place search is opt-in), then **Shift+drag** on the map to select an
-   area. Choose an elevation provider (and imagery, if available for the area), and tick
-   **Buildings** / **Roads** / **Water** for OpenStreetMap data.
-3. Press **Import**, then **Open Scene** — or **Add to Current Scene** and drop a
-   character on it.
+### Install the add-on
 
-Requires **Godot 4.4 or later**.
+- **In an existing project**, [download the ZIP](https://github.com/Geo-Jagaimo/godot-groundwork/archive/refs/heads/main.zip), extract it and copy `addons/groundwork/` into your project. Check that `res://addons/groundwork/plugin.cfg` exists.
+- **To walk around in the demo**, run `git clone https://github.com/Geo-Jagaimo/godot-groundwork.git` and open the repository's `project.godot`. The distribution ZIP omits the demo, tests and development tools.
 
-Re-imports temporarily back up the files they replace. Allow enough free space for
-those copies. On a reported save error the importer restores the previous files and
-removes new ones. If restoration fails, the warning identifies the retained backup.
-Automatic recovery after a crash or power loss is not supported.
+Enable **Godot-Groundwork** under **Project → Project Settings → Plugins**. The **Geo** dock appears on the right. Groundwork uses standard Godot nodes and runs without GDAL or other add-ons. The built-in services need an internet connection to fetch uncached maps and terrain.
 
-## What you get
+> **Try the demo before importing.** In a clone, open `demo/runtime.tscn` and press F6. It downloads elevation around Mt. Fuji and places a player on the terrain. The terrain stays in memory for this run.
 
-```
-res://geo/<name>/
-├── <name>.tscn            GwSceneRoot (Node3D)
-│                            ├── Terrain → Chunk_XXX_YYY (MeshInstance3D)
-│                            │             ├── Lod1, Lod2 (coarser MeshInstance3D, by distance)
-│                            │             └── StaticBody3D → CollisionShape3D (HeightMapShape3D)
-│                            ├── Buildings → Chunk_XXX_YYY (MeshInstance3D) → … (ConcavePolygonShape3D)
-│                            ├── Water (MeshInstance3D)
-│                            └── Roads → Residential, Primary, … (MeshInstance3D per road class)
-├── georef.tres            GwGeoReference: origin, scale, attribution
-├── heightfield.res        GwHeightfield: the full elevation grid
-├── import_request.tres    settings for re-import (overwrite permission resets)
-├── .groundwork-files.json generated file paths and hashes
-├── ATTRIBUTION.md         who to credit
-├── terrain/               chunk_XXX_YYY.mesh / _lod1.mesh / .png / _collision.res
-├── buildings/             chunk_XXX_YYY.mesh / _collision.res, building_material.tres
-├── roads/                 <class>.mesh, <class>_material.tres
-└── water/                 water.mesh, water_material.tres
-```
+### Import Mt. Fuji
 
-- Chunks (128 cells by default) share their border vertices, so there are no seams.
-- **Distance LOD**: each chunk also gets coarser meshes (half and quarter detail by
-  default) shown by `visibility_range`; skirts along chunk borders hide the cracks
-  between levels. Collision always uses full detail.
-- Mesh and collision come from the same heights and match exactly.
-- PNG textures go through the editor's import pipeline (VRAM compressed, mipmaps).
-- A small attribution label (`CanvasLayer`) is added to the scene; keep it, or credit
-  the data elsewhere (see below).
+1. Enter `35.3606, 138.7274` in the **Geo** search field and press Enter. Drag to pan and use the wheel to zoom.
+2. **Shift+drag** around the summit. Use the dimensions in the dock to aim for a square about 1.5 km across. Drag inside the selection to move it, drag an edge or corner to resize it, or Shift+click to clear it.
+3. Set **Name** to `demo` and **Output** to `res://geo/`. Choose **GSI DEM10B** for **Elevation**, **10 m** for **Resolution**, **GSI Aerial Photo** for **Imagery**, and **+1** for **Imagery zoom**. Leave **Collision** on and the three OSM layers off.
+4. Check the tile count and estimated memory, then press **Import**. You can cancel until saving starts. Choose **Open Scene** to inspect `res://geo/demo/demo.tscn`, or open another scene and choose **Add to Current Scene**.
 
-### Re-importing safely
+**Run the demo.** Press F5 in the cloned project. `demo/main.tscn` loads the imported scene and places a player 2 m above the ground at its centre. Move with WASD, look with the mouse, hold Shift to run, press Space to jump, F to toggle flight and Esc to release the mouse.
 
-An overwrite updates unchanged generated files and removes obsolete ones only after
-the scene saves successfully. Edited materials are reused. Keep `.groundwork-files.json`
-with the output folder so the importer can verify which files it owns.
+The demo supplies the player, camera and lighting. In your own game, keep these in a parent scene and instance the terrain as a child so you can regenerate it independently.
 
-If a destination is edited or untracked, the import stops before writing. This includes
-outputs from older versions without a manifest. Import under a new name and transfer
-any edits you want to keep.
+## Terrain and city layers
 
-## Coordinates
+### Choose your data
 
-Web Mercator around the centre of the area, scaled to approximate metres:
-**+X = east, +Y = up (metres), −Z = north**. Scale error is about 0.05 % at ±5 km
-(35°N), so it is fine for games; the dock warns above 20 km or 60° latitude.
+| Dock control | Built-in provider IDs | Coverage and purpose |
+| --- | --- | --- |
+| Elevation | `terrarium_aws` | Terrain Tiles, the default. Global, up to z15 |
+| Elevation | `mapterhorn` | Global, 512 px tiles up to z16. Source resolution varies by region |
+| Elevation | `gsi_dem10b` / `gsi_dem5a` / `gsi_dem1a` | Japan, 10 m / 5 m / 1 m DEMs up to z14 / z15 / z17. Partial coverage for 5A and 1A |
+| Imagery | `gsi_seamlessphoto` | Aerial photos of Japan at z14–18. Choose **None** to colour the terrain by elevation |
+| Overpass | `overpass_main` / `overpass_private_coffee` | Fetch selected OSM layers. Backup server off by default |
+| Map beside the search field | `osm_standard` / `gsi_pale` | Editor backgrounds only. These tiles stay out of the generated scene |
 
-```gdscript
-var world := $Shibuya as GwSceneRoot
-var pos := world.geo_to_local(35.6595, 139.7005)   # y = terrain height
-var lat_lon := world.local_to_geo($Player.position)  # PackedFloat64Array [lat, lon]
-var h := world.sample_elevation(Vector2(pos.x, pos.z))
-```
+**Try a city block.** Enter `35.6595, 139.7005` and select a square about 500 m across near Shibuya Station. Change the name to `shibuya` and enable the layers you want.
 
-## OpenStreetMap buildings, roads and water
+- Enable **Buildings** to extrude footprints into flat-roofed buildings. Height comes from `height`, then `building:levels` × 3 m, then **Default height** (6 m initially). Enabling **Collision** adds building collision shapes, too.
+- The **Roads** layer creates ribbons grouped by road class. Bridges follow the terrain, crossings overlap, and tunnels and underground ways are skipped. The terrain provides the walking surface. Set `GwImportRequest.road_widths` to override widths in metres by `highway` tag.
+- The **Water** layer creates surfaces for lakes and ponds and ribbons for linear features such as rivers and canals. Water has no collision.
 
-Buildings, roads and water come from one [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API)
-query per import (areas up to 25 km²), cached for 7 days in `user://groundwork_cache/overpass/`.
+### Control the cost
 
-- **Buildings** are extruded with flat roofs. Height comes from `height`, else
-  `building:levels` × 3 m, else 6 m (both adjustable). Walls start 0.5 m below the lowest
-  ground point so they never float on slopes. Courtyards (inner rings of multipolygons)
-  are cut out, with walls facing into them. Buildings are merged per terrain chunk and
-  get `ConcavePolygonShape3D` collision.
-- **Roads** are ribbons draped over the terrain, with widths per `highway=*` type
-  (`GwImportRequest.road_widths` overrides them) and one mesh and material per class.
-  They have no collision of their own; you walk on the terrain beneath.
-- **Water**: lakes, ponds, reservoirs and river areas (with islands cut out) are draped
-  just above the terrain, which already sits at the water level in most elevation data;
-  rivers, streams and canals are drawn as ribbons. No collision.
-- Materials are saved as `building_material.tres`, `<class>_material.tres` and
-  `water_material.tres`; edit them freely — a re-import keeps your edited materials.
-- Current limits: flat roofs only; tunnels and underground ways are skipped; bridges
-  follow the terrain; crossings simply overlap.
+The selection sets the centre of the scene and the bounds of the OSM query. **Terrain extends to the edges of the elevation tiles** covering the selection, so you may see land outside the rectangle.
 
-Only the selected endpoint receives the area unless you choose a backup in **On failure**
-(in scripts set both `osm_fallback_provider` and `osm_use_fallbacks = true`). Review the
-[main server policy](https://dev.overpass-api.de/overpass-doc/en/preface/commons.html)
-and [Private.coffee terms](https://overpass.private.coffee/) before use. The latter
-restrict military and critical infrastructure uses. A failure skips all three OSM layers.
-Caches are per endpoint and `data_version`. Local and non-cacheable sources bypass them.
-For heavy or commercial use, point a `GwTileProvider` (kind *Vector*) at your own or a
-paid Overpass server and save it in `res://groundwork_providers/`.
+With **Collision** enabled, terrain uses `HeightMapShape3D` and buildings use `ConcavePolygonShape3D`. Terrain collision follows the mesh detail you choose, even when distant chunks switch to coarser meshes.
 
-## Providers
+| Goal | Setting |
+| --- | --- |
+| Fetch fewer elevation tiles | Increase **Resolution** in metres. Groundwork picks the zoom closest to that sample spacing |
+| Reduce image downloads and texture memory | Lower **Imagery zoom** (default +2) or choose **None**. GSI aerial photos have a minimum zoom of 14 |
+| Reduce terrain triangles | Change **Mesh detail** from **Full** to **1/2** or **1/4**. Sampling happens after download, so the source tile count stays the same |
+| Draw less detail in the distance | **Distance LOD** adds 0–3 coarser meshes per chunk (default 2). Each level saves rendering work at a distance but adds to the import size |
+| Reduce the number of chunks | Choose 64, 128 (default) or 256 cells for **Chunk size**. Larger chunks mean fewer meshes and larger individual textures |
 
-| Provider | Kind | Coverage | Best resolution | Notes |
-|---|---|---|---|---|
-| Terrain Tiles (AWS, Terrarium) | elevation | global | z15 (~3.9 m at 35°N) | Mixed sources (SRTM, 3DEP, EU-DEM, …) |
-| Mapterhorn | elevation | global | z16, 512 px (~1 m at 35°N) | Open data; resolution depends on the region ([sources](https://mapterhorn.com/attribution)) |
-| GSI DEM1A | elevation | Japan, partial | z17 (1 m) | Lidar areas only |
-| GSI DEM5A | elevation | Japan, partial | z15 (5 m) | |
-| GSI DEM10B | elevation | Japan | z14 (10 m) | |
-| GSI seamless aerial photo | imagery | Japan | z14–18 | [GSI Tiles](https://maps.gsi.go.jp/development/ichiran.html). Include © Axelspace for areas containing GRUS imagery. |
-| OpenStreetMap, GSI pale map | basemap | — | — | Dock background only, never baked into imports |
-| Overpass API (overpass-api.de, private.coffee mirror) | buildings, roads, water | global | — | OpenStreetMap data, ODbL |
+<details>
+<summary>Import limits and warnings</summary>
 
-Where a provider has no tile at the chosen zoom (outside its high-resolution areas, or
-partial coverage), the tile is cut from the closest lower zoom level instead; anything
-still missing is interpolated. Providers with 512 px tiles (`GwTileProvider.tile_size`)
-are used at full resolution.
+- Each side of the selection can span up to 50 km. The raw elevation grid is limited to 16,384 samples per side before decimation. Warnings start above 20 km, above 60° absolute centre latitude or above 10 million terrain triangles.
+- The terrain budget defaults to 2,048 MiB (`GwImportRequest.terrain_budget_mib`). The estimate includes elevation, meshes, LODs, collision and imagery. It excludes OSM. Actual peak memory varies.
+- The plan warns above 2,000 remote tiles and stops above 5,000. During import, elevation, fallback parents and imagery share a limit of 5,000 new remote tile jobs. Cache hits and retries do not count.
+- OSM queries are limited to 25 km² per selection. Water generation has a separate budget of 1.5 million vertices. If it exceeds that budget, the import skips water and reports a warning.
 
-The plan allows 5,000 remote tiles (warning above 2,000). The same limit applies
-to new download jobs across elevation, missing tiles’ parents and imagery, excluding retries.
-The terrain estimate includes meshes, LOD, collision and imagery. The default budget is
-2,048 MiB (`GwImportRequest.terrain_budget_mib`). It excludes OSM and is an estimate,
-not a measured peak. Water is skipped with a warning above 1.5 million vertices.
-Reduce detail or split large areas.
+</details>
 
-A global imagery preset is not included yet: we only ship sources whose terms clearly
-allow embedding in games. You can add your own provider by saving a `GwTileProvider`
-resource (URL template `https://…/{z}/{x}/{y}.png`, zoom range, attribution) in
-`res://groundwork_providers/`. For keys, use `{key}` in the URL and set
-*Editor Settings → groundwork/api_keys/<provider id>* — keys never go into project files.
+## Re-importing
 
-## Attribution is required
+Groundwork writes to `<Output>/<Name>/`, or `res://geo/demo/` in the example. **Keep the folder together, including hidden files.**
 
-Every provider requires credit wherever its data is shown. Each import writes the exact
-text to `ATTRIBUTION.md` and `GwGeoReference.attribution`, and adds an on-screen label.
-If you remove the label, put the attribution in your game's credits. Check each
-provider's terms (linked in `ATTRIBUTION.md`) before commercial use.
+| File or folder | Contents |
+| --- | --- |
+| `demo.tscn` | A `GwSceneRoot` (`Node3D`) containing `Terrain` and, when available, `Buildings`, `Roads` and `Water` |
+| `heightfield.res` / `georef.tres` | Grid heights, geographic reference and credits |
+| `terrain/` | Chunk meshes, LODs, collision and textures. The editor normally imports PNGs with mipmaps. Headless builds outside the editor save `.res` textures |
+| `buildings/` / `roads/` / `water/` | Meshes and materials for generated layers, plus optional building collision |
+| `import_request.tres` | Reusable `GwImportRequest`. Overwrite permission resets on save |
+| `.groundwork-files.json` | Paths and hashes used to decide which generated files can be replaced or removed |
+| `ATTRIBUTION.md` | Selected bounds, data credits and links to provider terms |
 
-For public use of rendered buildings, roads or water, display
-[© OpenStreetMap contributors · Open Database License (ODbL)](https://www.openstreetmap.org/copyright).
-The default overlay opens full **Map credits**. When using mouse capture or a custom UI,
-make the same details accessible in your menu via `get_attribution()`.
-See the [game attribution guidelines](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines#Computer_games_and_simulations).
+The demo repository ignores `/geo/` in Git. If you plan to share generated assets, check your project’s ignore rules.
 
-Rendered meshes typically qualify as a [Produced Work](https://osmfoundation.org/wiki/Licence/Community_Guidelines/Produced_Work_-_Guideline).
-Check [ODbL sections 4.2–4.6](https://opendatacommons.org/licenses/odbl/1-0/) before
-shipping raw JSON, extractable datasets or modified databases. Public use of a derivative
-database or works based on it may require share-alike licensing and machine-readable
-data or changes. This does not automatically extend to the game's source code.
+Use the same **Output** and **Name**, press **Import** and confirm the overwrite. In a script, load the saved request and set `req.overwrite = true` for that run.
+
+- **Keep your edits.** Groundwork reuses the `*_material.tres` files for buildings, roads and water. Put extra objects and game logic in the parent scene.
+- **Resolve a conflict.** If a target file was edited or lacks a matching record, as can happen with older imports, Groundwork stops before writing. Import under a new name and transfer your changes. Only after a successful scene save does Groundwork remove obsolete, unchanged generated files.
+- **Recover from a save error.** Leave room for temporary copies of files being replaced. On a reported failure, Groundwork attempts to restore them. If recovery fails, the warning identifies the retained backup. There is no automatic recovery after a crash or power loss.
 
 ## Scripting
 
-The dock is a thin UI over the core API, which also works from your own tool scripts:
+### Place a marker at ground level
+
+The local XZ origin is at the centre of the selection. Groundwork scales Web Mercator by the cosine of the centre latitude to approximate metres. **+X points east, −Z points north and +Y is elevation in metres.** Get the ground height at the centre with `world.sample_elevation(Vector2.ZERO)`.
 
 ```gdscript
-var req := GwImportRequest.new()
-req.bbox = GwGeoBBox.from_sw_ne(35.65, 139.69, 35.68, 139.72)
-req.import_name = "shibuya"
-req.output_dir = "res://geo/"
-req.elevation_provider = GwProviderRegistry.find("terrarium_aws")
-req.imagery_provider = GwProviderRegistry.find("gsi_seamlessphoto")
-req.target_resolution_m = 10.0
-req.include_buildings = true
-req.include_roads = true
-
-var builder := GwWorldBuilder.new()
-builder.progress.connect(func(stage, done, total): print(stage, " ", done, "/", total))
-var result: GwImportResult = await builder.build(req)
-if result.ok:
-	print(result.scene_path, result.warnings)
-else:
-	push_error(result.error_message)
+func place_marker(world: GwSceneRoot, marker: Node3D) -> void:
+	marker.global_position = world.geo_to_global(35.3606, 138.7274)
+	var lat_lon := world.global_to_geo(marker.global_position)
+	print(lat_lon[0], ", ", lat_lon[1])
 ```
 
-`GwWorldBuilder.build_nodes(req)` returns the scene in memory without writing files.
+Pass the Mt. Fuji `GwSceneRoot` and a marker already in the scene tree. Omitting the elevation in `geo_to_global()` samples the terrain. Use `geo_to_local()` and `local_to_geo()` for coordinates relative to the imported root. Height samples outside the grid clamp to its edge.
 
-### Export to glTF
+### Save a scene from a script
 
-The dock's **Export glTF…** button (after an import), or from code:
+This example selects a 1,500 m square centred on Mt. Fuji. `GwImportPlan` validates the request before download. `GwWorldBuilder.build()` writes `res://geo/demo/demo.tscn`. Change `import_name` if `demo` already exists.
 
 ```gdscript
-var scene := (load("res://geo/shibuya/shibuya.tscn") as PackedScene).instantiate()
-GwGltfExporter.export_scene(scene, "user://shibuya.glb")
-scene.free()
+extends SceneTree
+
+
+func _initialize() -> void:
+	import_fuji.call_deferred()
+
+
+func import_fuji() -> void:
+	var req := GwTerrainLoader.request_around(
+		35.3606, 138.7274, 1500.0, "gsi_dem10b", "gsi_seamlessphoto"
+	)
+	req.import_name = "demo"
+	req.imagery_zoom_offset = 1
+	var plan := GwImportPlan.from_request(req)
+	if not plan.is_valid():
+		printerr("\n".join(plan.errors))
+		quit(1)
+		return
+	print(plan.describe())
+
+	var result := await GwWorldBuilder.new().build(req)
+	for warning in result.warnings:
+		print(warning)
+	if result.ok:
+		print(result.scene_path)
+	else:
+		printerr(result.error_message)
+	quit(0 if result.ok else 1)
 ```
 
-Terrain (full detail), buildings, roads and water are exported with embedded textures;
-collision, coarser LOD levels and the attribution label are left out. Keep crediting the
-data providers wherever the exported file is used.
+Save the script as `res://import_fuji.gd` and run these commands from the project root.
 
-### Loading places at runtime
+```bash
+godot --headless --path . --import
+godot --headless --path . --script res://import_fuji.gd
+```
 
-`GwTerrainLoader` builds a scene while the game runs, without writing files (tiles are
-cached in `user://`). See `demo/runtime.tscn`.
+With the bundled presets and default mesh settings, expect 2 elevation tiles, 8 imagery tiles, 8 chunks and an estimated 35 MiB of terrain memory. To specify the southwest and northeast corners, set `req.bbox = GwGeoBBox.from_sw_ne(south, west, north, east)`.
+
+### Build terrain at runtime
+
+Attach this script to a `Node3D`. `GwTerrainLoader` adds the terrain as a child scene. It writes the tile cache and log under `user://` without saving a scene file. See `demo/runtime.tscn` for an example with a player and camera.
 
 ```gdscript
-var loader := GwTerrainLoader.new()
-loader.request = GwTerrainLoader.request_around(35.3606, 138.7274, 2000.0)
-add_child(loader)
-var result: GwImportResult = await loader.build()
-if result.ok:
-	var h := loader.scene_root.sample_elevation(Vector2.ZERO)
+extends Node3D
+
+
+func _ready() -> void:
+	var loader := GwTerrainLoader.new()
+	loader.request = GwTerrainLoader.request_around(35.3606, 138.7274, 1500.0, "gsi_dem10b")
+	add_child(loader)
+	var result := await loader.build()
+	if not result.ok:
+		push_error(result.error_message)
+		return
+	print(loader.scene_root.sample_elevation(Vector2.ZERO))
 ```
 
-Show the data attribution (`loader.scene_root.get_attribution()`) in your game.
+To manage the nodes yourself, create a `GwWorldBuilder` and a `GwImportResult`, then call `await builder.build_nodes(req, result)`. Add the returned `GwSceneRoot` to the tree on success. On failure the method returns `null` and sets `result.error_message`.
 
-For distribution, bake scenes in the editor. Runtime downloads go directly from
-each game to each selected provider. Review tile terms individually. Avoid depending on
-[public Overpass instances](https://dev.overpass-api.de/overpass-doc/en/preface/commons.html)
-as a game backend. Choose your own or a contracted service for live data.
+## Distribution and credits
 
-Downloads identify your game with a User-Agent made from the project name and version
-(`application/config/name` and `application/config/version`). Set `loader.user_agent`
-to add a contact address, e.g. `"MyGame/1.2 (+https://example.com)"`.
+For a game with fixed locations, import them in the editor and ship the scenes with their referenced resources. Keep `addons/groundwork/` in the project. Runtime downloads connect each player's device directly to the selected providers.
 
-## Settings
+**Export to another 3D tool.** After import, choose **Export glTF…** and save a `.glb` or `.gltf` file. In scripts, `GwGltfExporter.export_scene(world, "user://demo.glb")` returns an `Error`. The export includes full-detail terrain, buildings, roads, water, materials and textures. It omits collision, coarser LODs and the credits overlay.
 
-| Where | Key | |
-|---|---|---|
-| Editor Settings | `groundwork/network/concurrency` | parallel downloads (default 6) |
-| Editor Settings | `groundwork/geocoder/enabled` | opt in to place search (off by default) |
-| Editor Settings | `groundwork/geocoder/endpoint` | Nominatim-compatible HTTPS search URL, including the search path and no query string (empty by default). HTTP is also accepted on localhost. |
-| Editor Settings | `groundwork/api_keys/<id>` | per-provider API keys |
-| Project Settings | `groundwork/defaults/*` | default providers, resolution, output folder |
-| Project Settings | `groundwork/log_level` | console log level; the full log of the last import is in `user://groundwork_last_import.log` |
+**Credit the data.** The add-on code uses the [MIT licence](LICENSE). Geographic data has separate terms. Review `ATTRIBUTION.md` and keep the default **Map credits** button accessible, or display `world.get_attribution()` in your game's menu or credits. Include the credits wherever you use an exported model.
 
-Downloaded tiles are cached in `user://groundwork_cache/` (per project); the dock shows
-its size and can clear it.
+- **Elevation and imagery.** Check the sources for the area you actually use in the [Terrain Tiles credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md), [Mapterhorn attribution list](https://mapterhorn.com/attribution) or [GSI tile catalogue](https://maps.gsi.go.jp/development/ichiran.html). Include © Axelspace for areas with GRUS imagery.
+- **OSM.** A suitable credit is [© OpenStreetMap contributors · Open Database License (ODbL)](https://www.openstreetmap.org/copyright). Check the [game attribution guidelines](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines#Computer_games_and_simulations) and [Produced Work guidance](https://osmfoundation.org/wiki/Licence/Community_Guidelines/Produced_Work_-_Guideline). Redistributing raw JSON or extractable data, or publicly using a derivative database or works based on it, can involve share-alike and machine-readable data or change-set obligations. See [ODbL sections 4.2–4.6](https://opendatacommons.org/licenses/odbl/1-0/).
 
-Coordinates and tile numbers are parsed locally. To search by name, configure both
-geocoder settings. Pressing Enter sends the name to the displayed service. Avoid personal
-or confidential information. The [public Nominatim policy](https://operations.osmfoundation.org/policies/nominatim/)
-limits the entire application to one request per second across users. Local throttling and
-caching cannot enforce this across devices. Use a shared rate-limited proxy with caching
-or another compatible service when needed.
+## Network and settings
 
-Before reporting a bug, redact locations and queries from screenshots, the last import log,
-`import_request.tres` and `ATTRIBUTION.md`. Never attach API keys or cached responses.
+**Place search.** The dock parses `lat, lon` and `z/x/y` locally. Moving the map can still fetch background tiles. Place-name search starts disabled. To opt in, open **Editor Settings**, set `groundwork/geocoder/endpoint` to a Nominatim-compatible HTTPS search URL including the path and no query string, then enable `groundwork/geocoder/enabled`. HTTP also works on `localhost` and `127.0.0.1`. Pressing Enter sends place names to the displayed service. Avoid personal or confidential information.
 
-## Roadmap
+The [public Nominatim policy](https://operations.osmfoundation.org/policies/nominatim/) limits the entire application to one request per second across all users. Local throttling and caching cannot enforce this across devices. Use a shared proxy with rate limiting and caching or another service when needed.
 
-- **Next**: pitched roofs, land use, GeoTIFF / GeoJSON import, more export adapters
-  (Terrain3D, HTerrain), coordinates in other projections (UTM, Japan plane rectangular).
+**OSM downloads.** Groundwork combines the selected bounds and layers in one query. On a cache miss it sends the query to the **Overpass** endpoint. A rate-limited request may be retried. It tries a backup only if you select one under **On failure**. In scripts, set both `osm_fallback_provider` and `osm_use_fallbacks = true`. Avoid relying on [overpass-api.de](https://dev.overpass-api.de/overpass-doc/en/preface/commons.html) as a distributed game's backend. Consider a self-hosted or contracted service for live data. [Private.coffee](https://overpass.private.coffee/) restricts military and critical infrastructure uses, among others.
+
+<details>
+<summary>Custom providers, API keys, caching and defaults</summary>
+
+- Save a `GwTileProvider` resource in `res://groundwork_providers/` and press **Reload Providers**. Set `id`, `kind`, `url_template`, zoom range, credits and terms URL. Reusing an ID overrides the bundled preset. A tile URL looks like `https://example.org/{z}/{x}/{y}.png`. Elevation sources need a Terrarium or GSI DEM decoder. [OSM standard tiles](https://operations.osmfoundation.org/policies/tiles/) are for the editor background only.
+- For tiles requiring an API key, enable `requires_api_key` and put `{key}` in the template. Set the value in **Editor Settings** under `groundwork/api_keys/<id>` or supply `builder.api_keys` in scripts. Keep secrets out of provider files.
+- **Editor Settings** → `groundwork/network/concurrency` controls simultaneous tile downloads during import (default 6). **Project Settings** → `groundwork/defaults/` contains `elevation_provider`, `imagery_provider`, `target_resolution_m` and `output_dir`. Use `groundwork/log_level` for console verbosity.
+- **Clear Cache** clears `user://groundwork_cache/`. Bundled Overpass endpoints cache responses for seven days, keyed by endpoint, `data_version` and query. Local files and non-cacheable endpoints bypass this cache.
+- `GwTerrainLoader` builds a User-Agent from the project name and version. Set `loader.user_agent` to include contact details.
+
+</details>
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| **Import** is disabled | Read the red errors in the dock. Choose a folder under `res://` without parent references or symbolic links |
+| Elevation is missing | Groundwork tries up to four lower zoom levels for missing tiles. It interpolates gaps and fills distant gaps with a minimum elevation. Switch sources if the selection has no valid elevation |
+| Photos or OSM layers are missing | Terrain uses elevation colours if all imagery is missing. A failed Overpass query skips the OSM layers. Check warnings even when the import succeeds |
+| F5 cannot find the terrain | The demo expects `res://geo/demo/demo.tscn`. For a different import, change `terrain_scene` on the root of `demo/main.tscn` |
+
+The last import log is at `user://groundwork_last_import.log`. Before reporting a bug, redact locations and queries from logs, screenshots, `import_request.tres` and `ATTRIBUTION.md`. Keep API keys and cached responses private.
 
 ## Development
 
-The repository root is a Godot project. `demo/main.tscn` walks around an area imported
-as `demo`; `demo/runtime.tscn` downloads a place while the game runs.
+<details>
+<summary>Tests, code style and manual releases</summary>
+
+Run these commands from the root of a clone with `godot` on your PATH. CI uses Godot 4.4.1 and [gdtoolkit](https://github.com/Scony/godot-gdscript-toolkit) 4.5.0. Install the latter with `python3 -m pip install gdtoolkit==4.5.0` in a virtual environment. The gdUnit4 installer replaces the development copy of `addons/gdUnit4/`. After setup, unit tests run offline.
 
 ```bash
 ./tools/install_gdunit4.sh
 godot --headless --path . --import
-godot --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd --ignoreHeadlessMode -a res://addons/groundwork/tests/unit
+godot --headless --path . -s res://tools/check_scripts.gd
+godot --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd \
+  --ignoreHeadlessMode -c -a res://addons/groundwork/tests/unit
+gdlint addons/groundwork demo tools
+gdformat --check addons/groundwork demo tools
 ```
 
-Unit tests are offline (synthetic tiles). With network access you can also run the editor
-integration test, which drives the dock through a real import:
+The editor integration test uses the network and imports Mt. Fuji into `res://geo/selftest/`. Reserve that name for the test.
 
 ```bash
 godot --headless --editor --path . -- --groundwork-selftest
 ```
 
-Lint and format with [gdtoolkit](https://github.com/Scony/godot-gdscript-toolkit) 4.x:
-`gdlint addons/groundwork demo tools` and `gdformat --check addons/groundwork demo tools`.
-After `git config core.hooksPath tools/hooks`, both run on the staged files before each
-commit.
+Run `git config core.hooksPath tools/hooks` to enable pre-commit checks. Use [Conventional Commits](https://www.conventionalcommits.org/).
 
-Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/)
-(`feat:`, `fix:`, `docs:`, …).
+For a release, update `version` in `addons/groundwork/plugin.cfg` and the version in `DEFAULT_USER_AGENT` in `addons/groundwork/core/tile_fetcher.gd` together. Update `CHANGELOG.md`, tag the target commit with the same version number and publish the release on GitHub.
 
-### Manual releases
-
-Update `version` in `addons/groundwork/plugin.cfg` and the version in
-`DEFAULT_USER_AGENT` in `addons/groundwork/core/tile_fetcher.gd` together.
-Record the changes in `CHANGELOG.md`, then tag the release commit with the
-same version (e.g. `1.0.3`) and publish the release on GitHub.
-
-## License
-
-Code: see [LICENSE](LICENSE). Geographic data in generated output is licensed by its
-providers (see each import's `ATTRIBUTION.md`).
+</details>

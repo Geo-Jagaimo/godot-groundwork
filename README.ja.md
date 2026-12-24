@@ -1,264 +1,250 @@
 # Godot-Groundwork
 
-Godot エディタ内の地図で範囲を選ぶだけで、**実世界の地形（距離 LOD 付き）・コリジョン・航空写真と
-OpenStreetMap の建物・道路・水域を、Godot 標準ノードだけで構成された歩けるシーン**として生成するアドオンです。
-glTF への書き出しや、ゲーム実行中の読み込みもできます。
-GDScript のみで実装しており、GDExtension・GDAL・他のアドオンは不要です。
+[English](README.md) · **日本語** · Godot 4.4 以降 · GDScript · [MIT](LICENSE)
 
-![Godot-Groundwork で取り込んだ富士山頂](docs/preview.png)
+**Godot の地図上で範囲を選び、実在する場所を 3D シーンに取り込めます。** 標高から地形メッシュとコリジョンを作り、航空写真や OpenStreetMap（OSM）の建物・道路・水域を重ねられます。生成したシーンはゲームに組み込んだり、glTF で書き出したりできます。
 
-<sub>富士山頂 3 km × 3 km。出典：国土地理院「地理院タイル（標高タイル DEM10B、全国最新写真（シームレス））」を加工して作成</sub>
+| 富士山頂周辺 · 3 km 四方 | 渋谷駅周辺 · 建物と道路 |
+| --- | --- |
+| ![航空写真を貼った富士山の火口と斜面](docs/preview.png) | ![渋谷駅周辺の航空写真に重ねた建物と道路のメッシュ](docs/preview_osm.png) |
 
-![OpenStreetMap の建物・道路を取り込んだ渋谷](docs/preview_osm.png)
+<sub>国土地理院の[地理院タイル](https://maps.gsi.go.jp/development/ichiran.html)を加工して作成。標高は富士山が DEM10B、渋谷が DEM5A。写真はどちらも全国最新写真（シームレス）。渋谷の建物・道路は [© OpenStreetMap contributors（ODbL）](https://www.openstreetmap.org/copyright)。</sub>
 
-<sub>渋谷駅周辺。建物・道路 [© OpenStreetMap contributors (ODbL)](https://www.openstreetmap.org/copyright)。出典：国土地理院「地理院タイル（標高タイル DEM5A、全国最新写真（シームレス））」を加工して作成</sub>
+[最初の取り込み](#最初の取り込み) · [地形と街の設定](#地形と街の設定) · [再取り込み](#再取り込み) · [スクリプト](#スクリプト) · [配布と出典](#配布と出典) · [通信と設定](#通信と設定) · [困ったときは](#困ったときは) · [開発](#開発)
 
-## クイックスタート
+## 最初の取り込み
 
-1. `addons/groundwork/` をプロジェクトにコピーし、*プロジェクト → プロジェクト設定 → プラグイン*
-   で **Godot-Groundwork** を有効にします。右側に **Geo** ドックが表示されます。
-2. `緯度, 経度` または `z/x/y` を入力し（地名検索は要設定）、地図上で **Shift+ドラッグ** して範囲を選択します。
-   標高プロバイダ（その範囲で使えれば航空写真も）を選び、OpenStreetMap の **Buildings** / **Roads** / **Water** にチェックを入れます。
-3. **Import** を押し、**Open Scene**（または **Add to Current Scene**）で開きます。
+### アドオンを入れる
 
-**Godot 4.4 以降**が必要です。
+- **既存のプロジェクトで使う**　[ZIP をダウンロード](https://github.com/Geo-Jagaimo/godot-groundwork/archive/refs/heads/main.zip)して展開し、`addons/groundwork/` をプロジェクトにコピーします。`res://addons/groundwork/plugin.cfg` があれば正しい配置です。
+- **デモで歩いてみる**　`git clone https://github.com/Geo-Jagaimo/godot-groundwork.git` を実行し、リポジトリ直下の `project.godot` を開きます。配布 ZIP にはデモ、テスト、開発ツールは含まれません。
 
-再取り込み中は更新対象のファイルを一時的にバックアップします。上書きする分の空き容量を確保してください。
-保存エラーが返ると、以前のファイルを復元し、今回新規作成したファイルを取り除きます。
-復元自体に失敗した場合は、警告に表示された場所にバックアップが残ります。
-エディタの強制終了や停電時の自動復旧には対応していません。
+**プロジェクト → プロジェクト設定 → プラグイン** で **Godot-Groundwork** を有効にすると、右側に **Geo** ドックが開きます。Godot 標準ノードを使うため、GDAL や追加のアドオンは不要です。同梱の配信先から地図や地形を初めて取得するときはネット接続が必要です。
 
-## 生成物
+> **先にデモを試すには**　クローンしたプロジェクトで `demo/runtime.tscn` を開き、F6 を押します。富士山周辺の標高データを取得して地表にプレイヤーを配置します。この方法ではシーンファイルを保存しません。
 
-```
-res://geo/<name>/
-├── <name>.tscn            GwSceneRoot (Node3D)
-│                            ├── Terrain → Chunk_XXX_YYY (MeshInstance3D)
-│                            │             ├── Lod1, Lod2（距離で切り替わる粗い MeshInstance3D）
-│                            │             └── StaticBody3D → CollisionShape3D (HeightMapShape3D)
-│                            ├── Buildings → Chunk_XXX_YYY (MeshInstance3D) → …（ConcavePolygonShape3D）
-│                            ├── Water (MeshInstance3D)
-│                            └── Roads → Residential, Primary, …（道路クラスごとの MeshInstance3D）
-├── georef.tres            GwGeoReference: 原点・スケール・帰属表示
-├── heightfield.res        GwHeightfield: 標高グリッド全体
-├── import_request.tres    再取り込み用の設定（上書き許可は保存しません）
-├── .groundwork-files.json 生成ファイルの一覧とハッシュ
-├── ATTRIBUTION.md         帰属表示
-├── terrain/               chunk_XXX_YYY.mesh / _lod1.mesh / .png / _collision.res
-├── buildings/             chunk_XXX_YYY.mesh / _collision.res, building_material.tres
-├── roads/                 <クラス>.mesh, <クラス>_material.tres
-└── water/                 water.mesh, water_material.tres
-```
+### 富士山の地形を作る
 
-- チャンク（既定 128 セル）は境界頂点を共有するため継ぎ目が出ません。
-- **距離 LOD**: チャンクごとに粗いメッシュ（既定で 1/2 と 1/4）も作り、`visibility_range` で切り替えます。
-  レベルの異なるチャンクの間の隙間は、境界から垂らした「スカート」で隠します。コリジョンは常に最高解像度です。
-- メッシュとコリジョンは同じ高さ配列から作るので一致します。
-- PNG テクスチャはエディタのインポートパイプラインに乗ります（VRAM 圧縮・mipmap）。
-- シーンには帰属表示ラベル（`CanvasLayer`）が入ります。消す場合は別の場所（クレジット等）に表示してください。
+1. **Geo** の検索欄に `35.3606, 138.7274` を入力し、Enter を押します。地図はドラッグで移動、ホイールで拡大・縮小できます。
+2. 山頂を囲むように **Shift + ドラッグ** し、ドックに表示される選択範囲の幅と高さを目安に約 1.5 km 四方を選びます。枠の内側をドラッグすると移動、辺や角をドラッグするとサイズ変更、Shift + クリックで解除できます。
+3. **Name** を `demo`、**Output** を `res://geo/` にします。**Elevation** は **GSI DEM10B**、**Resolution** は **10 m**、**Imagery** は **GSI Aerial Photo**、**Imagery zoom** は **+1** に設定します。**Collision** はオン、OSM の 3 項目はオフのままにします。
+4. 枚数とメモリの見積もりを確認して **Import** を押します。保存が始まるまではキャンセルできます。完了後、**Open Scene** で `res://geo/demo/demo.tscn` を開くか、別のシーンを開いて **Add to Current Scene** で配置します。
 
-### 再取り込み時のファイル保護
+**デモを実行するには**　クローンしたプロジェクトで F5 を押すと、`demo/main.tscn` が先ほどの地形を読み込み、中央の地表から 2 m 上にプレイヤーを配置します。WASD で移動、マウスで視点操作、Shift で走る、Space でジャンプ、F で飛行切り替え、Esc でマウスを解放できます。
 
-同じ名前で上書きすると、前回の生成後に変更されていないファイルだけを更新し、
-シーンの保存に成功した後で不要な生成ファイルを整理します。編集したマテリアルは引き続き使えます。
-`.groundwork-files.json` は出力フォルダと一緒に保管してください。
+生成した地形シーンにプレイヤー、カメラ、照明は含まれません。自分のゲームでは、これらを親シーンに置き、地形を子シーンとして追加すると再取り込みが簡単です。
 
-更新先に手編集したファイルや生成記録のないファイルがあると、書き込み前に停止します。
-旧版で作ったフォルダでも同様です。この場合は別の名前で取り込み、必要な編集を移してください。
+## 地形と街の設定
 
-## 座標系
+### データを選ぶ
 
-範囲中心を原点とした Web メルカトルを近似メートルに換算した座標です。
-**+X = 東、+Y = 上（標高 m）、−Z = 北**。北緯 35° で ±5 km なら誤差は約 0.05 % で、
-ゲーム用途では無視できます。20 km 超・緯度 60° 超ではドックが警告を出します。
+| ドックの項目 | 同梱のプロバイダー ID | 用途と範囲 |
+| --- | --- | --- |
+| Elevation | `terrarium_aws` | 既定の Terrain Tiles。全球、最大 z15 |
+| Elevation | `mapterhorn` | 全球、512 px タイル、最大 z16。元データの細かさは地域によって異なります |
+| Elevation | `gsi_dem10b` / `gsi_dem5a` / `gsi_dem1a` | 日本の 10 m / 5 m / 1 m DEM。最大 z14 / z15 / z17。5A と 1A は一部地域のみ |
+| Imagery | `gsi_seamlessphoto` | 日本の全国最新写真、z14〜18。**None** では標高に応じて地形を着色 |
+| Overpass | `overpass_main` / `overpass_private_coffee` | 選択した OSM レイヤーを取得。予備の送信先は既定で無効 |
+| 検索欄横の背景地図 | `osm_standard` / `gsi_pale` | Geo ドックの表示専用。生成した地形のテクスチャには使いません |
 
-```gdscript
-var world := $Shibuya as GwSceneRoot
-var pos := world.geo_to_local(35.6595, 139.7005)     # y は地形の標高
-var lat_lon := world.local_to_geo($Player.position)  # PackedFloat64Array [緯度, 経度]
-var h := world.sample_elevation(Vector2(pos.x, pos.z))
-```
+**街を作る例**　`35.6595, 139.7005` で渋谷駅周辺に移動し、まずは約 500 m 四方を選びます。出力名を `shibuya` に変え、必要なレイヤーだけを有効にしてください。
 
-## OpenStreetMap の建物・道路・水域
+- **Buildings** は建物の輪郭を押し出して平屋根を作ります。高さは `height`、`building:levels` × 3 m、**Default height**（既定 6 m）の順で決まります。**Collision** がオンなら建物にもコリジョンが付きます。
+- **Roads** は道路種別ごとの帯を地形に沿わせます。橋も地形に沿い、交差点は重なります。トンネルや地下道は除外します。道路自体にコリジョンはありません。`GwImportRequest.road_widths` で `highway` タグの値ごとに幅（m）を指定できます。
+- **Water** は湖や池などを面、川や運河などの線形データを帯で表現します。水域にもコリジョンはありません。
 
-建物・道路・水域は、取り込み 1 回につき 1 回の [Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API)
-クエリで取得します（範囲は 25 km² まで）。応答は `user://groundwork_cache/overpass/` に 7 日間キャッシュされます。
+### 負荷を調整する
 
-- **建物**は平屋根で押し出します。高さは `height` タグ、なければ `building:levels` × 3 m、なければ 6 m（どちらも変更可）。
-  斜面で浮かないよう、壁は輪郭の最低地点の 0.5 m 下から立ち上げます。中庭（マルチポリゴンの内側リング）は
-  屋根から抜き、中庭側にも壁を立てます。地形チャンク単位で結合し、`ConcavePolygonShape3D` のコリジョンを付けます。
-- **道路**は地形に沿わせた帯状のメッシュです。幅は `highway=*` の種類ごとの表に従い
-  （`GwImportRequest.road_widths` で上書き可）、クラスごとにメッシュとマテリアルを分けます。
-  道路自体のコリジョンはなく、下の地形のコリジョンの上を歩きます。
-- **水域**: 湖・池・貯水池・川の水面（島は抜く）を地形のすぐ上に沿わせます（多くの標高データでは水面の高さが地形になっています）。
-  川・小川・運河は帯状のメッシュにします。コリジョンはありません。
-- マテリアルは `building_material.tres`・`<クラス>_material.tres`・`water_material.tres` として保存されます。自由に編集でき、再取り込みしても編集後のマテリアルが保たれます。
-- 現状の制限: 屋根は平屋根のみ、トンネルと地下の道は除外、橋は地形に沿う、交差点は重ねるだけ。
+選択枠の中心が地形の水平方向の原点になります。地形は**標高タイルの境界まで広がる**ため、枠の外側も生成されます。OSM の問い合わせには選択枠を使います。
 
-選択範囲の送信先は指定したサーバーのみです。**On failure** で予備の送信先も選べます。
-スクリプトでは `osm_fallback_provider` と `osm_use_fallbacks = true` の両方を指定します。
-[標準サーバーの方針](https://dev.overpass-api.de/overpass-doc/en/preface/commons.html) と
-[Private.coffee の利用条件](https://overpass.private.coffee/) を事前に確認してください。後者は軍事関連や重要インフラなどでの利用を制限しています。
-キャッシュは取得先と `data_version` ごとに分け、ローカルやキャッシュ禁止の取得先では使いません。
-取得に失敗すると建物・道路・水域を省いて地形の取り込みを続けます。大量利用や商用利用では、
-自前または有料の Overpass サーバーを指す `GwTileProvider`（種別 *Vector*）を `res://groundwork_providers/` に置いてください。
+**Collision** をオンにすると、地形には `HeightMapShape3D`、建物には `ConcavePolygonShape3D` を使います。地形のコリジョンは選んだメッシュの細かさに対応し、遠景の表示が切り替わっても変化しません。
 
-## プロバイダ
+| 減らしたいもの | 調整する項目 |
+| --- | --- |
+| 標高タイル数・標高グリッド | **Resolution** の値を大きくします。指定した間隔に近いズームが選ばれます |
+| 画像の取得量・テクスチャ容量 | **Imagery zoom**（既定 +2）を下げるか、**Imagery** を **None** にします。全国最新写真は最低でも z14 です |
+| 地形の三角形数 | **Mesh detail** を **Full** から **1/2** か **1/4** にします。取得後に標高を間引くので、元のタイル枚数は変わりません |
+| 遠景の描画負荷 | **Distance LOD** で距離に応じて切り替える粗いメッシュを 0〜3 段追加します（既定 2 段）。段数を増やすと保存容量も増えます |
+| 地形の分割数 | **Chunk size** を 64、128（既定）、256 セルから選びます。大きいほどチャンク数は減り、1 枚のテクスチャは大きくなります |
 
-| プロバイダ | 種別 | 範囲 | 最高解像度 | 備考 |
-|---|---|---|---|---|
-| Terrain Tiles（AWS, Terrarium） | 標高 | 全球 | z15（北緯35°で約3.9 m） | SRTM・3DEP・EU-DEM 等の合成 |
-| Mapterhorn | 標高 | 全球 | z16・512 px（北緯35°で約1 m） | オープンデータ。解像度は地域によって異なる（[出典一覧](https://mapterhorn.com/attribution)） |
-| 地理院 DEM1A | 標高 | 日本（一部） | z17（1 m） | 航空レーザ測量の範囲のみ |
-| 地理院 DEM5A | 標高 | 日本（一部） | z15（5 m） | |
-| 地理院 DEM10B | 標高 | 日本 | z14（10 m） | |
-| 地理院 全国最新写真（シームレス） | 航空写真 | 日本 | z14–18 | [地理院タイル一覧](https://maps.gsi.go.jp/development/ichiran.html)。GRUS 画像を含む範囲は © Axelspace を併記 |
-| OpenStreetMap・地理院 淡色地図 | 背景地図 | — | — | ドック表示専用。生成物には使いません |
-| Overpass API（overpass-api.de、private.coffee ミラー） | 建物・道路・水域 | 全球 | — | OpenStreetMap データ（ODbL） |
+<details>
+<summary>取り込みの上限と警告</summary>
 
-選んだズームにタイルがない場所（高解像度データの範囲外や、一部しかカバーしていないプロバイダ）では、
-一番近い低ズームのタイルから切り出して補います。それでも欠ける部分は補間します。
-512 px タイルのプロバイダ（`GwTileProvider.tile_size`）は解像度を落とさずに使います。
+- 選択範囲の各辺は最大 50 km、間引き前の標高グリッドは各辺 16,384 サンプルまでです。20 km 超、中心緯度の絶対値が 60° 超、地形が 1,000 万三角形超のときは警告が出ます。
+- 地形のメモリ予算は既定で 2,048 MiB（`GwImportRequest.terrain_budget_mib`）。標高、メッシュ、LOD、コリジョン、画像などの概算で、OSM は対象外です。実際のピーク使用量は環境によって異なります。
+- 計画上のリモートタイルは 2,000 枚超で警告、5,000 枚が上限です。実行時にも標高・欠損補完用の親タイル・画像を合わせて新規取得を 5,000 件に制限します。キャッシュ利用と再試行は件数に含めません。
+- OSM は 1 回の選択範囲が 25 km² までです。水域の生成が 150 万頂点の予算を超えると、警告を出して水域を省きます。
 
-計画上のリモートタイルは 5,000 枚までです（2,000 枚を超えると警告）。実行時も標高・欠損補完用の親タイル・画像の新規取得を合計 5,000 件に制限します。再試行とキャッシュの利用は除きます。
-地形のメモリ概算にはメッシュ、LOD、衝突、画像を含み、既定の予算は 2,048 MiB（`GwImportRequest.terrain_budget_mib`）です。OSM は概算の対象外で、実際のピーク使用量は異なります。水域は 150 万頂点を超えると警告して省略します。
-広い範囲は分割するか、解像度や画像の細かさを下げてください。
+</details>
 
-全球の航空写真プリセットは、ゲームへの組み込み可否を規約で確認できたものだけを同梱する方針のため、
-まだ含めていません。独自のプロバイダは `GwTileProvider` リソース（URL テンプレート
-`https://…/{z}/{x}/{y}.png`、ズーム範囲、帰属表示）を `res://groundwork_providers/` に置けば
-ドックに表示されます。API キーは URL に `{key}` と書き、*エディタ設定 → groundwork/api_keys/<プロバイダ id>*
-に設定します（プロジェクトのファイルには書き込まれません）。
+## 再取り込み
 
-## 帰属表示の義務
+出力先は `<Output>/<Name>/` です。富士山の例では `res://geo/demo/` になります。**生成フォルダは隠しファイルを含めて一緒に管理**してください。
 
-どのプロバイダも、データを表示する場所での出典表示を求めています。取り込みごとに
-`ATTRIBUTION.md` と `GwGeoReference.attribution` に正確な文言を書き出し、画面上のラベルも追加します。
-ラベルを外す場合はゲームのクレジット等に表示してください。商用利用の前に各規約（`ATTRIBUTION.md` にリンクあり）を確認してください。
+| ファイル・フォルダ | 内容 |
+| --- | --- |
+| `demo.tscn` | `GwSceneRoot`（`Node3D`）。`Terrain` と、データがある場合は `Buildings`、`Roads`、`Water` を含む |
+| `heightfield.res` / `georef.tres` | 高さのグリッド、地理座標との対応、出典 |
+| `terrain/` | チャンクごとのメッシュ、LOD、コリジョン、画像。エディタでは通常 mipmap 付きで PNG をインポート。エディタ外のコマンドライン実行では `.res` として保存 |
+| `buildings/` / `roads/` / `water/` | 有効なレイヤーのメッシュとマテリアル、建物のコリジョン |
+| `import_request.tres` | 再利用できる `GwImportRequest`。上書き許可は保存されません |
+| `.groundwork-files.json` | 更新・削除してよい生成ファイルを判定するためのパスとハッシュ |
+| `ATTRIBUTION.md` | 選択範囲、出典、利用条件へのリンク |
 
-建物・道路・水域の描画を公開する場合は [© OpenStreetMap contributors · Open Database License (ODbL)](https://www.openstreetmap.org/copyright) を表示してください。
-既定の **Map credits** から詳細を開けます。マウスをキャプチャする場合や独自 UI を使う場合は、
-`get_attribution()` の内容をゲームのメニュー等から確認できるようにしてください。
-[ゲーム向けの表示指針](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines#Computer_games_and_simulations) も参照してください。
+デモ用リポジトリでは `/geo/` が Git の管理対象から外れています。生成物も共有する場合はプロジェクトの `.gitignore` を確認してください。
 
-描画用メッシュは通常 [生成物（Produced Work）](https://osmfoundation.org/wiki/Licence/Community_Guidelines/Produced_Work_-_Guideline) と考えられます。
-元の JSON や抽出可能なデータ、編集済みデータベースを配布するときは [ODbL 4.2〜4.6](https://opendatacommons.org/licenses/odbl/1-0/) を確認してください。
-派生データベースやそれに基づく生成物の公開利用では、条件に応じて継承許諾や機械可読なデータ・変更内容の提供が必要になります。ゲーム全体のソース公開が一律に必要になるわけではありません。
+同じ **Output** と **Name** で再度 **Import** し、上書きを確認します。スクリプトからは保存済みのリクエストを読み込み、今回の実行で `req.overwrite = true` を指定します。
 
-## スクリプトから使う
+- **編集を残す**　建物・道路・水域の `*_material.tres` は再利用されます。地形への追加オブジェクトや独自の処理は親シーンに置いてください。
+- **上書きが止まったら**　更新先が手編集済み、または旧版の出力などで生成記録がない場合、書き込み前に停止します。新しい名前で取り込み、必要な編集を移してください。不要になった生成ファイルはシーンの保存成功後に、未変更のものだけを整理します。
+- **保存が失敗したら**　更新前の一時コピーからの復元を試みます。復元できない場合は警告にバックアップの場所が表示されます。コピー分の空き容量を確保してください。強制終了や停電後の自動復旧には対応していません。
 
-ドックはコア API の薄い UI です。同じ処理を自作のツールスクリプトからも呼べます。
+## スクリプト
+
+### 緯度・経度から地表に配置する
+
+選択範囲の中心がローカル XZ の原点です。Web メルカトルを中心緯度で補正してメートルに近似し、**+X が東、−Z が北、+Y が標高（m）** です。中央の地表の Y は `world.sample_elevation(Vector2.ZERO)` で取得できます。
 
 ```gdscript
-var req := GwImportRequest.new()
-req.bbox = GwGeoBBox.from_sw_ne(35.65, 139.69, 35.68, 139.72)
-req.import_name = "shibuya"
-req.output_dir = "res://geo/"
-req.elevation_provider = GwProviderRegistry.find("terrarium_aws")
-req.imagery_provider = GwProviderRegistry.find("gsi_seamlessphoto")
-req.target_resolution_m = 10.0
-req.include_buildings = true
-req.include_roads = true
-
-var builder := GwWorldBuilder.new()
-builder.progress.connect(func(stage, done, total): print(stage, " ", done, "/", total))
-var result: GwImportResult = await builder.build(req)
-if result.ok:
-	print(result.scene_path, result.warnings)
-else:
-	push_error(result.error_message)
+func place_marker(world: GwSceneRoot, marker: Node3D) -> void:
+	marker.global_position = world.geo_to_global(35.3606, 138.7274)
+	var lat_lon := world.global_to_geo(marker.global_position)
+	print(lat_lon[0], ", ", lat_lon[1])
 ```
 
-`GwWorldBuilder.build_nodes(req)` はファイルを書かずにメモリ上のシーンを返します。
+`world` には富士山の `GwSceneRoot`、`marker` には目印として使う `Node3D` を渡します。どちらもシーンツリーに追加してから呼び出してください。`geo_to_global()` は標高を省略すると地表の高さを使います。地形のローカル座標で扱う場合は `geo_to_local()` と `local_to_geo()` を使います。範囲外を指定すると、最寄りのグリッド端の標高が返ります。
 
-### glTF への書き出し
+### ファイルに保存する
 
-取り込み後にドックの **Export glTF…** ボタンを押すか、コードから書き出します。
+次の例は富士山の山頂を中心に 1,500 m 四方を指定します。`GwImportPlan` でダウンロード前に検証し、`GwWorldBuilder.build()` で `res://geo/demo/demo.tscn` を作ります。すでに `demo` がある場合は `import_name` を変えてください。
 
 ```gdscript
-var scene := (load("res://geo/shibuya/shibuya.tscn") as PackedScene).instantiate()
-GwGltfExporter.export_scene(scene, "user://shibuya.glb")
-scene.free()
+extends SceneTree
+
+
+func _initialize() -> void:
+	import_fuji.call_deferred()
+
+
+func import_fuji() -> void:
+	var req := GwTerrainLoader.request_around(
+		35.3606, 138.7274, 1500.0, "gsi_dem10b", "gsi_seamlessphoto"
+	)
+	req.import_name = "demo"
+	req.imagery_zoom_offset = 1
+	var plan := GwImportPlan.from_request(req)
+	if not plan.is_valid():
+		printerr("\n".join(plan.errors))
+		quit(1)
+		return
+	print(plan.describe())
+
+	var result := await GwWorldBuilder.new().build(req)
+	for warning in result.warnings:
+		print(warning)
+	if result.ok:
+		print(result.scene_path)
+	else:
+		printerr(result.error_message)
+	quit(0 if result.ok else 1)
 ```
 
-地形（最高解像度）・建物・道路・水域をテクスチャ埋め込みで書き出します。コリジョン、粗い LOD、帰属表示ラベルは含めません。
-書き出したファイルを使う場所でも、データの出典表示を続けてください。
+`res://import_fuji.gd` として保存し、プロジェクト直下で実行します。
 
-### ゲーム実行中に読み込む
+```bash
+godot --headless --path . --import
+godot --headless --path . --script res://import_fuji.gd
+```
 
-`GwTerrainLoader` は、ゲームの実行中にファイルを書かずにシーンを生成します（タイルは `user://` にキャッシュ）。
-`demo/runtime.tscn` に例があります。
+同梱プリセットと既定のメッシュ設定での見積もりは、標高 2 枚、写真 8 枚、8 チャンク、地形メモリ約 35 MiB です。南西端と北東端を直接指定するには `req.bbox = GwGeoBBox.from_sw_ne(south, west, north, east)` を使います。
+
+### ゲーム中に生成する
+
+`Node3D` に次のスクリプトを付けると、`GwTerrainLoader` が地形を子シーンとして追加します。シーンファイルは保存せず、タイルキャッシュとログは `user://` に書き込みます。カメラとプレイヤーを含む例は `demo/runtime.tscn` です。
 
 ```gdscript
-var loader := GwTerrainLoader.new()
-loader.request = GwTerrainLoader.request_around(35.3606, 138.7274, 2000.0)
-add_child(loader)
-var result: GwImportResult = await loader.build()
-if result.ok:
-	var h := loader.scene_root.sample_elevation(Vector2.ZERO)
+extends Node3D
+
+
+func _ready() -> void:
+	var loader := GwTerrainLoader.new()
+	loader.request = GwTerrainLoader.request_around(35.3606, 138.7274, 1500.0, "gsi_dem10b")
+	add_child(loader)
+	var result := await loader.build()
+	if not result.ok:
+		push_error(result.error_message)
+		return
+	print(loader.scene_root.sample_elevation(Vector2.ZERO))
 ```
 
-ゲーム内でデータの出典（`loader.scene_root.get_attribution()`）を表示してください。
+自分でノードを管理する場合は `GwWorldBuilder` と `GwImportResult` を用意し、`await builder.build_nodes(req, result)` を呼びます。成功時は返された `GwSceneRoot` をツリーに追加し、失敗時は `null` と `result.error_message` を確認します。
 
-配布するゲームには、エディタで事前に生成したシーンの同梱を推奨します。実行時取得では各ゲームが選択した配信先に直接接続します。
-タイルごとに規約を確認し、[Overpass の公共インスタンス](https://dev.overpass-api.de/overpass-doc/en/preface/commons.html) にゲームの運用を依存させないでください。
-実行時にデータが必要な場合は自前のサーバーや契約サービスを利用してください。
+## 配布と出典
 
-通信には、プロジェクト名とバージョン（`application/config/name`・`application/config/version`）から作った
-User-Agent が付きます。連絡先も含めたい場合は `loader.user_agent` を設定してください（例: `"MyGame/1.2 (+https://example.com)"`）。
+ゲームに同梱する場合は、エディタで事前にシーンを生成し、参照先のリソースと `addons/groundwork/` をプロジェクトに残してください。実行時取得では各プレイヤーの端末が配信先に直接接続します。
 
-## 設定
+**他の 3D ツールで使う**　取り込み完了後に **Export glTF…** を選び、`.glb` または `.gltf` を保存します。スクリプトでは `GwGltfExporter.export_scene(world, "user://demo.glb")` が `Error` を返します。最高詳細の地形、建物、道路、水域、マテリアルとテクスチャが対象です。コリジョン、粗い LOD、出典ラベルは含まれません。
 
-| 置き場所 | キー | |
-|---|---|---|
-| エディタ設定 | `groundwork/network/concurrency` | 同時ダウンロード数（既定 6） |
-| エディタ設定 | `groundwork/geocoder/enabled` | 地名検索を有効化（既定は無効） |
-| エディタ設定 | `groundwork/geocoder/endpoint` | Nominatim 互換の HTTPS 検索 URL。検索パスを含め、クエリ文字列は除く（既定は空）。ローカルホストは HTTP も可 |
-| エディタ設定 | `groundwork/api_keys/<id>` | プロバイダごとの API キー |
-| プロジェクト設定 | `groundwork/defaults/*` | 既定のプロバイダ・解像度・出力先 |
-| プロジェクト設定 | `groundwork/log_level` | コンソールのログレベル。直近の取り込みの全ログは `user://groundwork_last_import.log` |
+**出典を表示する**　アドオンのコードは [MIT ライセンス](LICENSE) です。取り込んだ地理データには各提供元の条件が適用されます。`ATTRIBUTION.md` を確認し、ゲームでは既定の **Map credits** を使うか、`world.get_attribution()` の内容をメニューやクレジットから読めるようにしてください。glTF の利用先にも出典を引き継ぎます。
 
-取得したタイルは `user://groundwork_cache/`（プロジェクト単位）にキャッシュされ、ドックからサイズ確認・消去ができます。
+- **標高・写真**　[Terrain Tiles の出典](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)、[Mapterhorn の地域別出典](https://mapterhorn.com/attribution)、[地理院タイル一覧](https://maps.gsi.go.jp/development/ichiran.html) で実際に使う範囲を確認してください。GRUS 画像を含む範囲では © Axelspace も併記します。
+- **OSM**　表示例は [© OpenStreetMap contributors · Open Database License（ODbL）](https://www.openstreetmap.org/copyright) です。[ゲームでの表示方法](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines#Computer_games_and_simulations) と [生成物の判定指針](https://osmfoundation.org/wiki/Licence/Community_Guidelines/Produced_Work_-_Guideline) を確認してください。元の JSON や抽出可能なデータの再配布、派生データベースやそれに基づく生成物の公開利用には、継承許諾や機械可読なデータ・変更内容の提供などの条件が関わります。[ODbL 4.2〜4.6](https://opendatacommons.org/licenses/odbl/1-0/) を参照してください。
 
-座標とタイル番号はローカルで解析します。地名検索には上記の 2 項目を設定してください。
-Enter で表示中の送信先に地名を送ります。個人情報や機密情報は入力しないでください。
-[公開 Nominatim の利用方針](https://operations.osmfoundation.org/policies/nominatim/) では、アプリ全利用者の合計で毎秒 1 件が上限です。
-端末ごとの制限とキャッシュでは合算できないため、必要に応じて全体の頻度制御とキャッシュが可能なプロキシか別サービスを使ってください。
+## 通信と設定
 
-不具合報告の際は、スクリーンショット、直近の取り込みログ、`import_request.tres`、`ATTRIBUTION.md` に残る地点や検索語を伏せ、API キーやキャッシュした応答は添付しないでください。
+**地名検索**　`緯度, 経度` と `z/x/y` はローカルで解析します。地図を移動すると背景タイルの取得が発生する場合があります。地名検索は既定で無効です。利用する場合は **エディタ設定** の `groundwork/geocoder/endpoint` に Nominatim 互換の HTTPS 検索 URL（検索パスまで、クエリ文字列なし）を設定し、`groundwork/geocoder/enabled` を有効にします。`localhost` と `127.0.0.1` では HTTP も使えます。Enter で表示中の送信先に地名を送るため、個人情報・機密情報は入力しないでください。
 
-## ロードマップ
+[公開 Nominatim の上限](https://operations.osmfoundation.org/policies/nominatim/) はアプリの全利用者を合算して毎秒 1 件です。端末内の間隔制御とキャッシュだけでは合算できません。必要に応じて共有プロキシや別のサービスを利用してください。
 
-- **今後**: 切妻などの屋根、土地利用、GeoTIFF / GeoJSON 読み込み、他のエクスポートアダプタ（Terrain3D・HTerrain）、他の座標系（UTM・平面直角座標系）での座標出力
+**OSM の取得**　選択範囲とレイヤーを 1 つのクエリにまとめ、キャッシュにない場合に **Overpass** の送信先に問い合わせます。送信頻度の制限を受けた場合は再試行することがあります。**On failure** で予備を指定した場合のみ、その送信先も使います。スクリプトでは `osm_fallback_provider` と `osm_use_fallbacks = true` を併用します。[overpass-api.de](https://dev.overpass-api.de/overpass-doc/en/preface/commons.html) に配布ゲームの運用を依存させず、実行時取得には自前または契約したサービスを検討してください。[Private.coffee](https://overpass.private.coffee/) は軍事関連や重要インフラなどでの利用を制限しています。
+
+<details>
+<summary>独自プロバイダー、API キー、キャッシュと既定値</summary>
+
+- `GwTileProvider` リソースを `res://groundwork_providers/` に保存し、**Reload Providers** を押します。`id`、`kind`、`url_template`、ズーム範囲、出典、利用条件の URL を設定します。同じ ID は同梱プリセットを置き換えます。タイル URL の例は `https://example.org/{z}/{x}/{y}.png` です。標高には Terrarium または GSI DEM のデコーダーが必要です。[OSM 標準タイル](https://operations.osmfoundation.org/policies/tiles/) は背景表示専用です。
+- API キーが必要なタイルには `requires_api_key` と URL の `{key}` を使います。ドックでは **エディタ設定** の `groundwork/api_keys/<id>`、スクリプトでは `builder.api_keys` で指定します。キーをプロバイダーの URL に直接保存しないでください。
+- **エディタ設定** の `groundwork/network/concurrency` は取り込み時の同時取得数です（既定 6）。**プロジェクト設定** の `groundwork/defaults/` 配下に `elevation_provider`、`imagery_provider`、`target_resolution_m`、`output_dir` があります。コンソールのログレベルは `groundwork/log_level` で設定します。
+- **Clear Cache** は `user://groundwork_cache/` を消去します。同梱 Overpass の応答は原則 7 日間、取得先・`data_version`・クエリごとに保存します。ローカルファイルとキャッシュ禁止の取得先は対象外です。
+- `GwTerrainLoader` はプロジェクト名とバージョンから User-Agent を作ります。連絡先を含める場合は `loader.user_agent` を指定してください。
+
+</details>
+
+## 困ったときは
+
+| 症状 | 確認すること |
+| --- | --- |
+| **Import** を押せない | ドックの赤いエラーを確認します。出力先には `res://` 配下の通常のフォルダを使い、親ディレクトリ参照やシンボリックリンクを避けてください |
+| 標高が欠ける | 最大 4 段下のズームまで親タイルを探します。欠損部分は周囲から補間し、補間しきれない部分は最低標高で埋めます。選択範囲に有効な標高がなければ別の標高データを選んでください |
+| 写真や街が表示されない | 画像が全て欠けると標高色になります。Overpass の取得失敗時は地形だけでも取り込みを続けます。成功時も警告を確認してください |
+| F5 で地形が見つからない | デモが探すパスは `res://geo/demo/demo.tscn` です。別の名前で取り込んだ場合は `demo/main.tscn` のルートの `terrain_scene` を変更します |
+
+直近のログは `user://groundwork_last_import.log` にあります。不具合報告の前に、ログ、スクリーンショット、`import_request.tres`、`ATTRIBUTION.md` の地点や検索語を伏せてください。API キーやキャッシュの中身は添付しないでください。
 
 ## 開発
 
-リポジトリのルートが Godot プロジェクトです。`demo/main.tscn` は `demo` という名前で取り込んだ範囲を歩くデモ、`demo/runtime.tscn` はゲーム実行中に地形を読み込むデモです。
+<details>
+<summary>テスト、コードスタイル、手動リリース</summary>
+
+クローンしたリポジトリ直下で実行します。CI は Godot 4.4.1 と [gdtoolkit](https://github.com/Scony/godot-gdscript-toolkit) 4.5.0 を使います。`godot` を PATH に通し、Python の仮想環境で `python3 -m pip install gdtoolkit==4.5.0` を実行してください。gdUnit4 のインストールスクリプトは開発用の `addons/gdUnit4/` を入れ替えます。導入後の単体テストはオフラインで実行できます。
 
 ```bash
 ./tools/install_gdunit4.sh
 godot --headless --path . --import
-godot --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd --ignoreHeadlessMode -a res://addons/groundwork/tests/unit
+godot --headless --path . -s res://tools/check_scripts.gd
+godot --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd \
+  --ignoreHeadlessMode -c -a res://addons/groundwork/tests/unit
+gdlint addons/groundwork demo tools
+gdformat --check addons/groundwork demo tools
 ```
 
-ユニットテストはオフライン（合成タイル）で動きます。ネットワークがあれば、ドック経由で実際に取り込むエディタ統合テストも実行できます。
+エディタ統合テストにはネット接続が必要です。富士山のデータを取得して `res://geo/selftest/` に書き込むので、この名前はテスト用に空けておいてください。
 
 ```bash
 godot --headless --editor --path . -- --groundwork-selftest
 ```
 
-Lint / format は [gdtoolkit](https://github.com/Scony/godot-gdscript-toolkit) 4.x を使います：
-`gdlint addons/groundwork demo tools`、`gdformat --check addons/groundwork demo tools`。
-`git config core.hooksPath tools/hooks` を実行しておくと、コミットのたびにステージしたファイルに対して両方が走ります。
+`git config core.hooksPath tools/hooks` でコミット前の検査を有効にできます。コミットメッセージは [Conventional Commits](https://www.conventionalcommits.org/) に従います。
 
-コミットメッセージは [Conventional Commits](https://www.conventionalcommits.org/)（`feat:`、`fix:`、`docs:` など）で書きます。
+リリース時は `addons/groundwork/plugin.cfg` の `version` と `addons/groundwork/core/tile_fetcher.gd` の `DEFAULT_USER_AGENT` の版をそろえ、`CHANGELOG.md` を更新します。対象コミットに同じ版番号のタグを付け、GitHub でリリースを公開します。
 
-### 手動リリース
-
-`addons/groundwork/plugin.cfg` の `version` と
-`addons/groundwork/core/tile_fetcher.gd` の `DEFAULT_USER_AGENT` のバージョンを合わせて更新します。
-変更内容を `CHANGELOG.md` に記録し、リリース対象のコミットに同じバージョン番号（例 `1.0.3`）のタグを付けて、GitHub でリリースを公開します。
-
-## ライセンス
-
-コード: [LICENSE](LICENSE) を参照。生成物に含まれる地理データは各プロバイダのライセンスに従います（取り込みごとの `ATTRIBUTION.md` を参照）。
+</details>
