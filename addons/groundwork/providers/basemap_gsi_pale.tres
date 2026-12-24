@@ -10,7 +10,9 @@ kind = 3
 url_template = "https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png"
 min_zoom = 2
 max_zoom = 18
-attribution = "地理院タイル（淡色地図）国土地理院 https://maps.gsi.go.jp/development/ichiran.html — background map in the editor only."
+attribution = "地理院タイル（淡色地図）国土地理院 https://maps.gsi.go.jp/development/ichiran.html — background map in the editor only.
+z2–8 (except Japan and its surroundings at z5–8)
+Shoreline source — United States. National Imagery and Mapping Agency. \"Vector Map Level 0 (VMAP0).\" Bethesda, MD: Denver, CO: The Agency; USGS Information Services, 1997."
 attribution_short = "地理院タイル（国土地理院）"
 terms_url = "https://maps.gsi.go.jp/development/ichiran.html"
 cache_ttl_days = 30

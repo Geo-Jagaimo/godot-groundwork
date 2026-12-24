@@ -165,6 +165,22 @@ func test_api_key_required() -> void:
 	assert_bool(GwImportPlan.from_request(req, keys).is_valid()).is_true()
 
 
+func test_gsi_aerial_zoom_and_credits() -> void:
+	var req := GwTerrainLoader.request_around(
+		35.6595, 139.7005, 1000, "terrarium_aws", "gsi_seamlessphoto"
+	)
+	req.target_resolution_m = 100
+	var plan := GwImportPlan.from_request(req)
+	assert_int(plan.imagery_zoom).is_equal(14)
+	assert_str(req.imagery_provider.attribution_short).contains("Axelspace")
+	assert_str(GwProviderRegistry.find("gsi_pale").attribution).contains("VMAP0")
+	req.target_resolution_m = 500
+	req.elevation_provider = _provider(GwTileProvider.Kind.ELEVATION, 7)
+	plan = GwImportPlan.from_request(req)
+	assert_int(plan.remote_tile_count()).is_greater(GwImportPlan.MAX_TILES)
+	assert_bool(plan.is_valid()).is_false()
+
+
 func test_imagery_zoom_and_tiles() -> void:
 	var req := _request()
 	req.imagery_provider = _provider(GwTileProvider.Kind.IMAGERY, 18)

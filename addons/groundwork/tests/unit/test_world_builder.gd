@@ -382,6 +382,8 @@ func test_missing_imagery_falls_back_to_elevation_colours() -> void:
 		func(w: String) -> bool: return w.contains("elevation colours")
 	)
 	assert_bool(warned).is_true()
+	var credits := FileAccess.get_file_as_string(result.output_folder.path_join("ATTRIBUTION.md"))
+	assert_str(credits).not_contains("synthetic imagery")
 	var folder := OUTPUT_DIR.path_join("no_imagery/terrain")
 	assert_bool(FileAccess.file_exists(folder.path_join("chunk_000_000.res"))).is_false()
 	var scene := auto_free((load(result.scene_path) as PackedScene).instantiate()) as Node

@@ -123,7 +123,7 @@ paid Overpass server and save it in `res://groundwork_providers/`.
 | GSI DEM1A | elevation | Japan, partial | z17 (1 m) | Lidar areas only |
 | GSI DEM5A | elevation | Japan, partial | z15 (5 m) | |
 | GSI DEM10B | elevation | Japan | z14 (10 m) | |
-| GSI seamless aerial photo | imagery | Japan | z18 | |
+| GSI seamless aerial photo | imagery | Japan | z14–18 | [GSI Tiles](https://maps.gsi.go.jp/development/ichiran.html). Include © Axelspace for areas containing GRUS imagery. |
 | OpenStreetMap, GSI pale map | basemap | — | — | Dock background only, never baked into imports |
 | Overpass API (overpass-api.de, private.coffee mirror) | buildings, roads, water | global | — | OpenStreetMap data, ODbL |
 
