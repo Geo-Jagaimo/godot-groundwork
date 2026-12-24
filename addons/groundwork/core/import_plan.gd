@@ -149,6 +149,18 @@ func _compute(api_keys: Dictionary) -> void:
 	if req.elevation_provider == null:
 		errors.append("Choose an elevation provider.")
 		return
+	if not _accepts(req.elevation_provider, GwTileProvider.Kind.ELEVATION):
+		return
+	if (
+		req.imagery_provider != null
+		and not _accepts(req.imagery_provider, GwTileProvider.Kind.IMAGERY)
+	):
+		return
+	if req.includes_osm():
+		for endpoint in osm_endpoints():
+			if not _accepts(endpoint, GwTileProvider.Kind.VECTOR):
+				return
+
 	if req.elevation_provider.create_decoder() == null:
 		errors.append(
 			"Provider '%s' has no elevation decoder." % req.elevation_provider.get_label()
@@ -303,6 +315,26 @@ func _check_osm() -> void:
 		errors.append(limit + " Select a smaller area or turn off buildings, roads and water.")
 	if osm_endpoints().is_empty():
 		errors.append("No Overpass endpoint available for OpenStreetMap data.")
+
+
+func _accepts(provider: GwTileProvider, role: GwTileProvider.Kind) -> bool:
+	if provider.kind != role:
+		errors.append(
+			(
+				"Expected a %s provider, got %s."
+				% [GwTileProvider.Kind.keys()[role], provider.get_label()]
+			)
+		)
+		return false
+	# The public raster service is for interactive map display, even under a custom id.
+	var url := provider.url_template.strip_edges().to_lower()
+	var host := url.get_slice("://", 1).get_slice("/", 0).get_slice("?", 0).get_slice("#", 0)
+	host = host.substr(host.rfind("@") + 1).get_slice(":", 0).trim_suffix(".")
+	const OSM_HOST := "tile.openstreetmap.org"
+	if provider.id == "osm_standard" or host == OSM_HOST or host.ends_with("." + OSM_HOST):
+		errors.append("OpenStreetMap standard tiles are for the editor basemap only.")
+		return false
+	return true
 
 
 func _check_provider(provider: GwTileProvider, api_keys: Dictionary) -> void:
