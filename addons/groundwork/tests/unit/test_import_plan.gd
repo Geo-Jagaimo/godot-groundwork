@@ -33,6 +33,32 @@ func test_valid_plan() -> void:
 	assert_int(plan.imagery_zoom).is_equal(-1)
 
 
+func test_wrong_provider_roles() -> void:
+	var req := _request()
+	req.imagery_provider = GwProviderRegistry.find("osm_standard")
+	assert_bool(GwImportPlan.from_request(req).is_valid()).is_false()
+	req.imagery_provider = null
+	req.elevation_provider.kind = GwTileProvider.Kind.IMAGERY
+	assert_bool(GwImportPlan.from_request(req).is_valid()).is_false()
+	req = _request()
+	req.include_water = true
+	req.osm_provider = _provider(GwTileProvider.Kind.IMAGERY)
+	assert_bool(GwImportPlan.from_request(req).is_valid()).is_false()
+
+
+func test_basemap_alias_rejected_by_both_builders() -> void:
+	var req := _request()
+	req.imagery_provider = _provider(GwTileProvider.Kind.IMAGERY)
+	req.imagery_provider.url_template = "https://A.Tile.OpenStreetMap.org.:443/{z}/{x}/{y}.png"
+	var result := await GwWorldBuilder.new().build(req)
+	assert_int(result.error_code).is_equal(GwImportResult.ErrorCode.INVALID_REQUEST)
+	result = GwImportResult.new()
+	assert_object(await GwWorldBuilder.new().build_nodes(req, result)).is_null()
+	assert_int(result.error_code).is_equal(GwImportResult.ErrorCode.INVALID_REQUEST)
+	req.imagery_provider.url_template = "https://tile.openstreetmap.org.example.org/tiles"
+	assert_bool(GwImportPlan.from_request(req).is_valid()).is_true()
+
+
 func test_bbox_samples_inside_grid() -> void:
 	var plan := GwImportPlan.from_request(_request(3000.0))
 	var cells := plan.bbox_samples()
