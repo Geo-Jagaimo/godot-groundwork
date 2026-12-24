@@ -35,6 +35,8 @@ var _textures := {}
 ## key -> draw count when the texture was last drawn (directly or as a fallback).
 var _last_used := {}
 var _draw_count := 0
+var _low_zoom_visible := false
+var _credits := Button.new()
 var _pending := {}
 ## key -> time (msec) after which the tile may be requested again.
 var _unavailable := {}
@@ -56,8 +58,33 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	_credits.text = "Map credits"
+	_credits.pressed.connect(_show_map_credits)
+	add_child(_credits)
+	_credits.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_credits.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_fetcher = GwTileFetcher.new(self)
 	_fetcher.concurrency = 4
+
+
+func _show_map_credits() -> void:
+	if basemap == null:
+		return
+	var dialog := AcceptDialog.new()
+	dialog.title = basemap.get_label()
+	dialog.dialog_autowrap = true
+	dialog.dialog_text = basemap.attribution
+	if basemap.terms_url.begins_with("https://"):
+		var url := basemap.terms_url
+		var link := dialog.add_button("Source and terms", true, "source")
+		link.pressed.connect(func() -> void: OS.shell_open(url))
+	add_child(dialog)
+	dialog.visibility_changed.connect(
+		func() -> void:
+			if not dialog.visible:
+				dialog.queue_free()
+	)
+	dialog.popup_centered_clamped(Vector2i(560, 300), 0.9)
 
 
 func _exit_tree() -> void:
@@ -137,6 +164,7 @@ func screen_to_norm(p: Vector2) -> PackedFloat64Array:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.85, 0.86, 0.84))
+	_low_zoom_visible = false
 	_draw_count += 1
 	_wanted.clear()
 	_wanted_keys.clear()
@@ -170,6 +198,7 @@ func _draw_tiles() -> void:
 			var key := _key(zi, wx, ty)
 			var tex: Texture2D = _textures.get(key)
 			if tex != null:
+				_low_zoom_visible = _low_zoom_visible or zi <= 8
 				draw_texture_rect(tex, rect, false)
 				_last_used[key] = _draw_count
 				continue
@@ -192,6 +221,7 @@ func _draw_fallback(z: int, x: int, y: int, rect: Rect2) -> void:
 		_last_used[parent] = _draw_count
 		var s := TILE / (1 << dz)
 		var src := Rect2((x - ((x >> dz) << dz)) * s, (y - ((y >> dz) << dz)) * s, s, s)
+		_low_zoom_visible = _low_zoom_visible or pz <= 8
 		draw_texture_rect_region(tex, rect, src)
 		return
 
@@ -213,6 +243,9 @@ func _draw_overlay_text() -> void:
 	var fs := maxi(get_theme_default_font_size() - 3, 9)
 	if basemap != null and not basemap.attribution_short.is_empty():
 		var text := basemap.attribution_short
+		# Also cover mixed views and lower-zoom parents while new tiles load.
+		if basemap.id == "gsi_pale" and _low_zoom_visible:
+			text += " / VMAP0 対象域"
 		var ts := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 		var pos := Vector2(size.x - ts.x - 6, size.y - 5)
 		draw_rect(Rect2(pos.x - 4, pos.y - ts.y, ts.x + 8, ts.y + 4), Color(1, 1, 1, 0.75))

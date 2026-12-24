@@ -108,7 +108,7 @@ var h := world.sample_elevation(Vector2(pos.x, pos.z))
 | 地理院 DEM1A | 標高 | 日本（一部） | z17（1 m） | 航空レーザ測量の範囲のみ |
 | 地理院 DEM5A | 標高 | 日本（一部） | z15（5 m） | |
 | 地理院 DEM10B | 標高 | 日本 | z14（10 m） | |
-| 地理院 全国最新写真（シームレス） | 航空写真 | 日本 | z18 | |
+| 地理院 全国最新写真（シームレス） | 航空写真 | 日本 | z14–18 | [地理院タイル一覧](https://maps.gsi.go.jp/development/ichiran.html)。GRUS 画像を含む範囲は © Axelspace を併記 |
 | OpenStreetMap・地理院 淡色地図 | 背景地図 | — | — | ドック表示専用。生成物には使いません |
 | Overpass API（overpass-api.de、private.coffee ミラー） | 建物・道路・水域 | 全球 | — | OpenStreetMap データ（ODbL） |
 

@@ -173,7 +173,8 @@ func _generate(plan: GwImportPlan, result: GwImportResult) -> BuildData:
 		result.fail(GwImportResult.ErrorCode.CANCELLED, "Import cancelled.")
 	if data != null:
 		data.attribution.add_provider(req.elevation_provider)
-		data.attribution.add_provider(req.imagery_provider)
+		if not data.images.is_empty():
+			data.attribution.add_provider(req.imagery_provider)
 		data.attribution.add_provider(data.osm.provider if data.osm else null)
 		data.georef.attribution = data.attribution.to_text()
 	return data
