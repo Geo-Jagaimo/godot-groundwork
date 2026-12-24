@@ -16,6 +16,7 @@ extends RefCounted
 ## [param stage] is one of the keys of [constant STAGE_LABELS].
 signal progress(stage: String, done: int, total: int)
 
+const OutputManifest := preload("res://addons/groundwork/core/output_manifest.gd")
 const STAGE_LABELS := {
 	"elevation_tiles": "Downloading elevation tiles",
 	"decode": "Decoding elevation",
@@ -117,9 +118,11 @@ func build(request: GwImportRequest) -> GwImportResult:
 	if data != null and token.is_cancelled():
 		result.fail(GwImportResult.ErrorCode.CANCELLED, "Import cancelled.")
 	elif data != null:
-		await _save(plan, data, result)
-		if result.ok:
-			_cleanup_output(result)
+		var manifest := OutputManifest.new(result.output_folder)
+		if manifest.can_write(_output_targets(request, data), result):
+			await _save(plan, data, result)
+			if result.ok:
+				manifest.finish(result)
 	return _finish(result, started)
 
 
@@ -432,7 +435,9 @@ func _save(plan: GwImportPlan, data: BuildData, result: GwImportResult) -> void:
 		return
 	if not save_resource(data.georef, folder.path_join("georef.tres"), result):
 		return
-	if not save_resource(req.duplicate(), folder.path_join("import_request.tres"), result, false):
+	var saved_request := req.duplicate() as GwImportRequest
+	saved_request.overwrite = false
+	if not save_resource(saved_request, folder.path_join("import_request.tres"), result, false):
 		return
 	var md_path := folder.path_join("ATTRIBUTION.md")
 	var md := FileAccess.open(md_path, FileAccess.WRITE)
@@ -509,6 +514,7 @@ func _save_textures(
 				result.fail(GwImportResult.ErrorCode.SAVE_FAILED, "Could not write %s." % path)
 				return []
 			pngs.append(path)
+			result.files.append(path)
 			if i % MAIN_THREAD_BATCH == MAIN_THREAD_BATCH - 1:
 				emit_progress("save", i, data.images.size())
 				await tree.process_frame
@@ -519,7 +525,6 @@ func _save_textures(
 			var tex := ResourceLoader.load(pngs[i], "Texture2D", ResourceLoader.CACHE_MODE_REPLACE)
 			if tex is Texture2D:
 				textures[i] = tex
-				result.files.append(pngs[i])
 			else:
 				not_imported += 1
 		if not_imported > 0:
@@ -716,32 +721,41 @@ func save_resource(
 	return true
 
 
-## Do not remove dependencies until their replacement scene is on disk.
-static func _cleanup_output(result: GwImportResult) -> void:
-	var folder := result.output_folder
-	var terrain_dir := folder.path_join("terrain")
-	# Only now drop what a previous import left behind. Files written above keep
-	# their .import, so the user's texture import settings survive a re-import.
-	_remove_stale_files(terrain_dir, result.files, "chunk_")
-	_remove_stale_files(folder.path_join("buildings"), result.files, "chunk_")
-	_remove_stale_files(folder.path_join("roads"), result.files, "", ".mesh")
-	_remove_stale_files(folder.path_join("water"), result.files, "", ".mesh")
-
-
-## Removes files of a previous import that this import did not write, so a
-## smaller re-import leaves no strays. Only names with [param prefix] and
-## [param suffix] are considered; a file's ".import" goes with it.
-static func _remove_stale_files(
-	dir_path: String, keep: PackedStringArray, prefix: String = "", suffix: String = ""
-) -> void:
-	var dir := DirAccess.open(dir_path)
-	if dir == null:
-		return
-	for f in dir.get_files():
-		var name := f.trim_suffix(".import")
-		if name.begins_with(prefix) and name.ends_with(suffix):
-			if dir_path.path_join(name) not in keep:
-				dir.remove(f)
+## Check both texture formats up front when an editor import may fall back
+## to .res. Existing OSM materials are reused, never regenerated.
+func _output_targets(req: GwImportRequest, data: BuildData) -> PackedStringArray:
+	var files := PackedStringArray(
+		[
+			"heightfield.res",
+			"georef.tres",
+			"import_request.tres",
+			"ATTRIBUTION.md",
+			req.get_scene_path().get_file()
+		]
+	)
+	var use_png := file_importer.is_valid() or default_file_importer.is_valid()
+	for i in data.names.size():
+		var base := "terrain/" + data.names[i]
+		files.append(base + ".mesh")
+		for level in data.lod_meshes[i].size():
+			files.append(base + "_lod%d.mesh" % (level + 1))
+		if data.shapes[i] != null:
+			files.append(base + "_collision.res")
+		if not data.images.is_empty():
+			files.append(base + ".res")
+			if use_png:
+				files.append(base + ".png")
+	if data.osm != null:
+		for i in data.osm.building_names.size():
+			var base := "buildings/" + data.osm.building_names[i]
+			files.append(base + ".mesh")
+			if data.osm.building_shapes[i] != null:
+				files.append(base + "_collision.res")
+		for cls in data.osm.road_classes:
+			files.append("roads/" + cls + ".mesh")
+		if data.osm.water_mesh != null:
+			files.append("water/water.mesh")
+	return files
 
 
 static func _set_owner_recursive(node: Node, owner: Node) -> void:
