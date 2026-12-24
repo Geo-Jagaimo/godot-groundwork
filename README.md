@@ -25,6 +25,11 @@ load places while your game runs. Pure GDScript: no GDExtension, no GDAL, no oth
 
 Requires **Godot 4.4 or later**.
 
+Re-imports temporarily back up the files they replace. Allow enough free space for
+those copies. On a reported save error the importer restores the previous files and
+removes new ones. If restoration fails, the warning identifies the retained backup.
+Automatic recovery after a crash or power loss is not supported.
+
 ## What you get
 
 ```
