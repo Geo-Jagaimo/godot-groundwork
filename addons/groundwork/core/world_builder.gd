@@ -34,6 +34,7 @@ const STAGE_LABELS := {
 }
 ## Main-thread work items between yields to keep the editor responsive.
 const MAIN_THREAD_BATCH := 4
+const SaveTransaction := preload("res://addons/groundwork/core/save_transaction.gd")
 ## Missing elevation tiles are filled from up to this many zoom levels lower.
 const PARENT_LEVELS := 4
 ## Stages that write files. A cancel is no longer honoured once they start, so
@@ -63,6 +64,9 @@ class BuildData:
 ## after PNG textures are written so the editor imports them. Without it
 ## (e.g. at runtime) textures are saved as PortableCompressedTexture2D .res files.
 static var default_file_importer: Callable
+## Saving yields to the main thread. Another builder must not modify files
+## that this one might need to restore.
+static var _saving_folders := {}
 
 ## Overrides [member default_file_importer] for this builder.
 var file_importer: Callable
@@ -77,6 +81,7 @@ var cache: GwTileCache
 var host_node: Node
 var token := GwCancellationToken.new()
 var logger := GwLog.new()
+var _transaction: SaveTransaction
 
 
 static func stage_label(stage: String) -> String:
@@ -420,6 +425,26 @@ func _generate_with(
 
 
 func _save(plan: GwImportPlan, data: BuildData, result: GwImportResult) -> void:
+	var folder := ProjectSettings.globalize_path(result.output_folder).simplify_path()
+	if _transaction != null or _saving_folders.has(folder):
+		result.fail(GwImportResult.ErrorCode.SAVE_FAILED, "An import is already saving.")
+		return
+	_saving_folders[folder] = true
+	var transaction := SaveTransaction.new(result)
+	_transaction = transaction
+	await _write_output(plan, data, result)
+	if result.ok:
+		transaction.commit()
+	else:
+		var images := transaction.rollback()
+		var importer := file_importer if file_importer.is_valid() else default_file_importer
+		if not images.is_empty() and importer.is_valid():
+			await importer.call(images)
+	_transaction = null
+	_saving_folders.erase(folder)
+
+
+func _write_output(plan: GwImportPlan, data: BuildData, result: GwImportResult) -> void:
 	var req := plan.request
 	var folder := req.get_output_folder()
 	var terrain_dir := folder.path_join("terrain")
@@ -435,6 +460,8 @@ func _save(plan: GwImportPlan, data: BuildData, result: GwImportResult) -> void:
 	if not save_resource(req.duplicate(), folder.path_join("import_request.tres"), result, false):
 		return
 	var md_path := folder.path_join("ATTRIBUTION.md")
+	if not _transaction.protect(md_path):
+		return
 	var md := FileAccess.open(md_path, FileAccess.WRITE)
 	if md == null:
 		# Attribution is a licence requirement: do not produce a scene without it.
@@ -443,8 +470,12 @@ func _save(plan: GwImportPlan, data: BuildData, result: GwImportResult) -> void:
 			"Could not write %s (%s)." % [md_path, error_string(FileAccess.get_open_error())]
 		)
 		return
-	md.store_string(data.attribution.to_markdown(req.import_name, req.bbox))
+	var attribution := data.attribution.to_markdown(req.import_name, req.bbox)
+	md.store_string(attribution)
 	md.close()
+	if FileAccess.get_file_as_string(md_path) != attribution:
+		result.fail(GwImportResult.ErrorCode.SAVE_FAILED, "Could not write %s." % md_path)
+		return
 	result.files.append(md_path)
 	done += 4
 	emit_progress("save", done, total)
@@ -505,6 +536,8 @@ func _save_textures(
 		var pngs := PackedStringArray()
 		for i in data.images.size():
 			var path := terrain_dir.path_join(data.names[i] + ".png")
+			if not _transaction.protect(path) or not _transaction.protect(path + ".import"):
+				return []
 			if data.images[i].save_png(path) != OK:
 				result.fail(GwImportResult.ErrorCode.SAVE_FAILED, "Could not write %s." % path)
 				return []
@@ -703,6 +736,8 @@ func run_parallel(stage: String, count: int, fn: Callable) -> Array:
 func save_resource(
 	res: Resource, path: String, result: GwImportResult, take_path: bool = true
 ) -> bool:
+	if _transaction != null and not _transaction.protect(path):
+		return false
 	var err := ResourceSaver.save(res, path)
 	if err != OK:
 		result.fail(
