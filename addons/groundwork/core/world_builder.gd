@@ -118,6 +118,8 @@ func build(request: GwImportRequest) -> GwImportResult:
 		result.fail(GwImportResult.ErrorCode.CANCELLED, "Import cancelled.")
 	elif data != null:
 		await _save(plan, data, result)
+		if result.ok:
+			_cleanup_output(result)
 	return _finish(result, started)
 
 
@@ -471,12 +473,6 @@ func _save(plan: GwImportPlan, data: BuildData, result: GwImportResult) -> void:
 			return
 	if data.osm != null and not await data.osm.save(self, folder, result):
 		return
-	# Only now drop what a previous import left behind. Files written above keep
-	# their .import, so the user's texture import settings survive a re-import.
-	_remove_stale_files(terrain_dir, result.files, "chunk_")
-	_remove_stale_files(folder.path_join("buildings"), result.files, "chunk_")
-	_remove_stale_files(folder.path_join("roads"), result.files, "", ".mesh")
-	_remove_stale_files(folder.path_join("water"), result.files, "", ".mesh")
 
 	emit_progress("scene", 0, 1)
 	var root := _assemble_scene(plan, data, textures)
@@ -718,6 +714,18 @@ func save_resource(
 		res.take_over_path(path)
 	result.files.append(path)
 	return true
+
+
+## Do not remove dependencies until their replacement scene is on disk.
+static func _cleanup_output(result: GwImportResult) -> void:
+	var folder := result.output_folder
+	var terrain_dir := folder.path_join("terrain")
+	# Only now drop what a previous import left behind. Files written above keep
+	# their .import, so the user's texture import settings survive a re-import.
+	_remove_stale_files(terrain_dir, result.files, "chunk_")
+	_remove_stale_files(folder.path_join("buildings"), result.files, "chunk_")
+	_remove_stale_files(folder.path_join("roads"), result.files, "", ".mesh")
+	_remove_stale_files(folder.path_join("water"), result.files, "", ".mesh")
 
 
 ## Removes files of a previous import that this import did not write, so a
