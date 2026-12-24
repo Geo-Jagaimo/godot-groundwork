@@ -258,9 +258,14 @@ After `git config core.hooksPath tools/hooks`, both run on the staged files befo
 commit.
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/)
-(`feat:`, `fix:`, `docs:`, …). [release-please](https://github.com/googleapis/release-please)
-keeps a release PR open that bumps the version and adds `feat` and `fix` commits to
-`CHANGELOG.md`; merging it tags and publishes the release.
+(`feat:`, `fix:`, `docs:`, …).
+
+### Manual releases
+
+Update `version` in `addons/groundwork/plugin.cfg` and the version in
+`DEFAULT_USER_AGENT` in `addons/groundwork/core/tile_fetcher.gd` together.
+Record the changes in `CHANGELOG.md`, then tag the release commit with the
+same version (e.g. `1.0.3`) and publish the release on GitHub.
 
 ## License
 
