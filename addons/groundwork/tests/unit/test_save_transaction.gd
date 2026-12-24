@@ -30,6 +30,23 @@ func after() -> void:
 	Fixtures._remove_recursive(Fixtures.TILE_ROOT)
 
 
+func test_save_progress_cannot_redirect_scene() -> void:
+	var req := Fixtures._request("fixed_destination")
+	req.imagery_provider = null
+	var expected := req.get_scene_path()
+	var builder := GwWorldBuilder.new()
+	builder.progress.connect(
+		func(stage: String, _done: int, _total: int) -> void:
+			if stage == "save":
+				req.import_name = "other"
+	)
+	var result := await builder.build(req)
+	assert_str(req.import_name).is_equal("other")
+	assert_bool(result.ok).is_true()
+	assert_str(result.scene_path).is_equal(expected)
+	assert_bool(FileAccess.file_exists(expected)).is_true()
+
+
 func test_late_failure_restores_files_and_cached_resources() -> void:
 	var req := Fixtures._osm_request("rollback")
 	req.imagery_provider = null

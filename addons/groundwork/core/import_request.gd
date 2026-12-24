@@ -58,6 +58,33 @@ func get_output_folder() -> String:
 	return output_dir.path_join(import_name)
 
 
+## Accept only unambiguous project-relative components. Check existing ancestors
+## one by one so a link cannot redirect the manifest or its cleanup outside res://.
+func has_safe_output_path() -> bool:
+	if not output_dir.begins_with("res://") or "\\" in output_dir:
+		return false
+	var relative := output_dir.trim_prefix("res://")
+	if relative.begins_with("/") or "//" in relative:
+		return false
+	var parts := relative.split("/", false)
+	parts.append(import_name)
+	var parent := "res://"
+	for part in parts:
+		if (
+			part.is_empty()
+			or not part.is_valid_filename()
+			or part.ends_with(".")
+			or part != part.strip_edges()
+		):
+			return false
+		var dir := DirAccess.open(parent) if DirAccess.dir_exists_absolute(parent) else null
+		if dir != null and dir.is_link(part):
+			return false
+		parent = parent.path_join(part)
+	var root := ProjectSettings.globalize_path("res://").simplify_path().trim_suffix("/") + "/"
+	return ProjectSettings.globalize_path(get_output_folder()).simplify_path().begins_with(root)
+
+
 func includes_osm() -> bool:
 	return include_buildings or include_roads or include_water
 

@@ -123,6 +123,15 @@ func build(request: GwImportRequest) -> GwImportResult:
 	if data != null and token.is_cancelled():
 		result.fail(GwImportResult.ErrorCode.CANCELLED, "Import cancelled.")
 	elif data != null:
+		# Generation yields to the editor. Check the destination again before touching files.
+		if (
+			request.get_output_folder() != result.output_folder
+			or not request.has_safe_output_path()
+		):
+			result.fail(
+				GwImportResult.ErrorCode.INVALID_REQUEST, "Output path changed or is unsafe."
+			)
+			return _finish(result, started)
 		var manifest := OutputManifest.new(result.output_folder)
 		if manifest.can_write(_output_targets(request, data), result):
 			await _save(plan, data, result)
@@ -464,7 +473,9 @@ func _save(plan: GwImportPlan, data: BuildData, result: GwImportResult) -> void:
 
 
 func _write_output(plan: GwImportPlan, data: BuildData, result: GwImportResult) -> void:
-	var req := plan.request
+	# Progress handlers can edit the caller's request during the save.
+	# Keep the scene and saved preset under the already validated folder.
+	var req := plan.request.duplicate() as GwImportRequest
 	var folder := req.get_output_folder()
 	var terrain_dir := folder.path_join("terrain")
 	var total := data.meshes.size() * 2 + 4
@@ -476,9 +487,8 @@ func _write_output(plan: GwImportPlan, data: BuildData, result: GwImportResult) 
 		return
 	if not save_resource(data.georef, folder.path_join("georef.tres"), result):
 		return
-	var saved_request := req.duplicate() as GwImportRequest
-	saved_request.overwrite = false
-	if not save_resource(saved_request, folder.path_join("import_request.tres"), result, false):
+	req.overwrite = false
+	if not save_resource(req, folder.path_join("import_request.tres"), result, false):
 		return
 	var md_path := folder.path_join("ATTRIBUTION.md")
 	if not _transaction.protect(md_path):

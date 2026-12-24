@@ -81,6 +81,44 @@ func test_grid_covers_bbox() -> void:
 	assert_float(plan.grid_origin.y + extent.y).is_greater_equal(sw.z)
 
 
+func test_output_must_stay_in_project() -> void:
+	var req := _request()
+	for path in [
+		"res://../testonly",
+		"res://geo/../test",
+		"res://geo\\..\\test",
+		"res:///tmp",
+		"res://a//b",
+		"res://./geo",
+		"res://user://geo"
+	]:
+		req.output_dir = path
+		assert_bool(GwImportPlan.from_request(req).is_valid()).is_false()
+	for path in ["res://", "res://geo/maps/", "res://地形"]:
+		req.output_dir = path
+		assert_bool(GwImportPlan.from_request(req).is_valid()).is_true()
+	for name in [".", "..", "../other", ".. ", "a/b", "a\\b"]:
+		req.import_name = name
+		assert_bool(GwImportPlan.from_request(req).is_valid()).is_false()
+
+
+func test_output_symlink_ancestor() -> void:
+	var req := _request()
+	var link := "res://.gw_link_%s" % Time.get_ticks_usec()
+	var absolute := ProjectSettings.globalize_path(link)
+	if (
+		DirAccess.open("res://").create_link(ProjectSettings.globalize_path("user://"), absolute)
+		!= OK
+	):
+		return  # Link creation requires privileges on some platforms.
+	req.output_dir = link + "/nested"
+	assert_bool(GwImportPlan.from_request(req).is_valid()).is_false()
+	req.output_dir = "res://"
+	req.import_name = link.get_file()
+	assert_bool(GwImportPlan.from_request(req).is_valid()).is_false()
+	assert_int(DirAccess.remove_absolute(absolute)).is_equal(OK)
+
+
 func test_errors() -> void:
 	var req := _request()
 	req.bbox = null
