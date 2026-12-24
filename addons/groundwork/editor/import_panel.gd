@@ -36,6 +36,8 @@ var _buildings_check: CheckBox
 var _roads_check: CheckBox
 var _water_check: CheckBox
 var _osm_option: OptionButton
+var _backup_option: OptionButton
+var _destinations: VBoxContainer
 var _height_spin: SpinBox
 var _estimate: Label
 var _messages: RichTextLabel
@@ -162,9 +164,16 @@ func _init() -> void:
 	_osm_option = OptionButton.new()
 	_osm_option.fit_to_longest_item = false
 	_osm_option.clip_text = true
-	_osm_option.tooltip_text = "Overpass API server. The others are tried if it fails."
-	_osm_option.item_selected.connect(_emit_changed.unbind(1))
+	_osm_option.tooltip_text = "Server receiving the selected area."
+	_osm_option.item_selected.connect(_on_osm_toggled.unbind(1))
 	_row(grid, "Overpass", _osm_option)
+	_backup_option = OptionButton.new()
+	_backup_option.fit_to_longest_item = false
+	_backup_option.clip_text = true
+	_backup_option.item_selected.connect(_on_osm_toggled.unbind(1))
+	_row(grid, "On failure", _backup_option)
+	_destinations = VBoxContainer.new()
+	add_child(_destinations)
 
 	_height_spin = SpinBox.new()
 	_height_spin.min_value = 1.0
@@ -257,12 +266,15 @@ func reload_providers() -> void:
 	if img_id.is_empty():
 		img_id = SettingsBridge.project_default(SettingsBridge.DEFAULT_IMAGERY, "")
 	var osm_id := _selected_id(_overpass, _osm_option)
+	var backup_id := _selected_id(_overpass, _backup_option, true)
 	_elevation = GwProviderRegistry.list_providers(GwTileProvider.Kind.ELEVATION)
 	_imagery = GwProviderRegistry.list_providers(GwTileProvider.Kind.IMAGERY)
 	_overpass = GwProviderRegistry.list_providers(GwTileProvider.Kind.VECTOR)
 	_fill(_elev_option, _elevation, elev_id, false)
 	_fill(_img_option, _imagery, img_id, true)
 	_fill(_osm_option, _overpass, osm_id, false)
+	_fill(_backup_option, _overpass, backup_id, true)
+	_update_osm_rows()
 	_emit_changed()
 
 
@@ -297,6 +309,8 @@ func build_request() -> GwImportRequest:
 	req.include_roads = _roads_check.button_pressed
 	req.include_water = _water_check.button_pressed
 	req.osm_provider = _provider_at(_overpass, _osm_option, false)
+	req.osm_fallback_provider = _provider_at(_overpass, _backup_option, true)
+	req.osm_use_fallbacks = req.osm_fallback_provider != null
 	req.building_default_height_m = _height_spin.value
 	return req
 
@@ -320,6 +334,8 @@ func apply_request(req: GwImportRequest) -> void:
 	_water_check.set_pressed_no_signal(req.include_water)
 	if req.osm_provider:
 		_fill(_osm_option, _overpass, req.osm_provider.id, false)
+	var backup := req.osm_fallback_provider if req.osm_use_fallbacks else null
+	_fill(_backup_option, _overpass, backup.id if backup else "", true)
 	_height_spin.set_value_no_signal(req.building_default_height_m)
 	_update_osm_rows()
 	bbox = req.bbox
@@ -401,7 +417,36 @@ func _update_osm_rows() -> void:
 		or _water_check.button_pressed
 	)
 	_osm_option.disabled = not on
+	_backup_option.disabled = not on
+	if _backup_option.item_count > 0:
+		_backup_option.set_item_text(0, "None")
+	for child in _destinations.get_children():
+		_destinations.remove_child(child)
+		child.queue_free()
+	if on:
+		_show_destination(_provider_at(_overpass, _osm_option, false), "Selected area")
+		_show_destination(_provider_at(_overpass, _backup_option, true), "On failure")
 	_height_spin.editable = _buildings_check.button_pressed
+
+
+func _show_destination(p: GwTileProvider, purpose: String) -> void:
+	if p == null:
+		return
+	var label := Label.new()
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var host := (
+		"local file"
+		if p.is_local()
+		else p.url_template.get_slice("://", 1).get_slice("/", 0).get_slice("?", 0)
+	)
+	label.text = "%s → %s" % [purpose, host.substr(host.rfind("@") + 1)]
+	_destinations.add_child(label)
+	if p.terms_url.begins_with("https://"):
+		var terms := LinkButton.new()
+		terms.text = "Usage policy"
+		terms.uri = p.terms_url
+		terms.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		_destinations.add_child(terms)
 
 
 func _browse_dir() -> void:

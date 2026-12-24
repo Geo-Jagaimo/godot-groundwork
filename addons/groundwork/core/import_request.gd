@@ -40,10 +40,11 @@ extends Resource
 @export var include_roads := false
 ## Lakes, ponds and river areas, plus rivers and canals as lines (no collision).
 @export var include_water := false
-## Overpass endpoint (a VECTOR provider). Null uses the first preset.
+## Overpass endpoint (a VECTOR provider). Null uses overpass_main.
 @export var osm_provider: GwTileProvider
-## Try the other Overpass presets when the endpoint fails.
-@export var osm_use_fallbacks := true
+## Only this explicitly selected backup may receive the same area on failure.
+@export var osm_fallback_provider: GwTileProvider
+@export var osm_use_fallbacks := false
 ## Used when a building has neither height nor building:levels.
 @export_range(1.0, 200.0, 0.5, "suffix:m") var building_default_height_m := 6.0
 @export_range(1.0, 10.0, 0.1, "suffix:m") var building_level_height_m := 3.0

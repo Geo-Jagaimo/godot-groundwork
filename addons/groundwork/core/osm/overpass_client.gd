@@ -48,7 +48,7 @@ static func build_query(
 
 
 ## Fetches the data. Returns {"ok": bool, "text": String (JSON), "endpoint": String,
-## "from_cache": bool, "error": String}.
+## "provider": GwTileProvider (on success), "from_cache": bool, "error": String}.
 func fetch(
 	query: String,
 	endpoints: Array[GwTileProvider],
@@ -57,31 +57,28 @@ func fetch(
 ) -> Dictionary:
 	if endpoints.is_empty():
 		return _failure("No Overpass endpoint configured.")
-	var cache_path := cache.blob_path(CACHE_NAMESPACE, query, "json")
-	if _is_fresh(cache_path, endpoints[0].cache_ttl_days):
-		return {
-			"ok": true,
-			"text": FileAccess.get_file_as_string(cache_path),
-			"endpoint": "cache",
-			"from_cache": true,
-			"error": "",
-		}
-
 	var errors := PackedStringArray()
 	for round_index in 2:
 		var rate_limited := false
 		for ep in endpoints:
 			if token != null and token.is_cancelled():
 				return _failure("Cancelled.")
-			var r: Dictionary = await _fetch_one(ep, query, token, host)
+			var path := _cache_path(ep, query)
+			var r := _read_cache(path, ep)
+			var hit := not r.is_empty()
+			if not hit:
+				r = await _fetch_one(ep, query, token, host)
 			if r["ok"]:
-				if ep.cacheable and not ep.is_local():
-					DirAccess.make_dir_recursive_absolute(cache_path.get_base_dir())
-					var f := FileAccess.open(cache_path, FileAccess.WRITE)
+				if not hit and not path.is_empty():
+					DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+					var f := FileAccess.open(path, FileAccess.WRITE)
 					if f:
+						f.store_line(JSON.stringify(ep.id))
 						f.store_string(r["text"])
+						f.close()
+				r["provider"] = ep
 				r["endpoint"] = ep.get_label()
-				r["from_cache"] = false
+				r["from_cache"] = hit
 				return r
 			rate_limited = rate_limited or r.get("rate_limited", false)
 			errors.append("%s: %s" % [ep.get_label(), r["error"]])
@@ -89,6 +86,27 @@ func fetch(
 			break
 		await (Engine.get_main_loop() as SceneTree).create_timer(BUSY_RETRY_DELAY_SEC).timeout
 	return _failure("; ".join(errors))
+
+
+# Never persist the URL, credentials or query in the filename or metadata.
+# A versioned key also excludes legacy query-only entries with unknown provenance.
+func _cache_path(ep: GwTileProvider, query: String) -> String:
+	if ep.is_local() or not ep.cacheable:
+		return ""
+	var key := JSON.stringify([2, ep.id, ep.url_template.sha256_text(), ep.data_version, query])
+	return cache.blob_path(CACHE_NAMESPACE, key, "bin")
+
+
+static func _read_cache(path: String, ep: GwTileProvider) -> Dictionary:
+	if path.is_empty() or not _is_fresh(path, ep.cache_ttl_days):
+		return {}
+	var f := FileAccess.open(path, FileAccess.READ)
+	if not f or f.get_line() != JSON.stringify(ep.id):
+		return {}
+	var response := _check_body(
+		f.get_buffer(f.get_length() - f.get_position()).get_string_from_utf8()
+	)
+	return response if response["ok"] else {}
 
 
 func _fetch_one(
@@ -103,6 +121,7 @@ func _fetch_one(
 	var tree := Engine.get_main_loop() as SceneTree
 	var req := HTTPRequest.new()
 	req.timeout = HTTP_TIMEOUT_SEC
+	req.max_redirects = 0
 	req.use_threads = true
 	req.accept_gzip = true
 	(host if is_instance_valid(host) else tree.root).add_child(req)

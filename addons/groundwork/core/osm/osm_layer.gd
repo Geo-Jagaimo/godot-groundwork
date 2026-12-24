@@ -70,7 +70,9 @@ func generate(
 	builder.logger.info(
 		"OSM data from %s (%d bytes)" % [response["endpoint"], response["text"].length()]
 	)
-	provider = endpoints[0]
+	provider = response["provider"]
+	result.stats["osm_provider_id"] = provider.id
+	result.stats["osm_from_cache"] = response["from_cache"]
 	result.stats["osm_source"] = response["endpoint"]
 
 	var text: String = response["text"]

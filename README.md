@@ -105,8 +105,12 @@ query per import (areas up to 25 km²), cached for 7 days in `user://groundwork_
 - Current limits: flat roofs only; tunnels and underground ways are skipped; bridges
   follow the terrain; crossings simply overlap.
 
-The public Overpass servers are run by volunteers and are often busy. The dock tries
-overpass-api.de and then a mirror, and a failed download only skips buildings and roads.
+Only the selected endpoint receives the area unless you choose a backup in **On failure**
+(in scripts set both `osm_fallback_provider` and `osm_use_fallbacks = true`). Review the
+[main server policy](https://dev.overpass-api.de/overpass-doc/en/preface/commons.html)
+and [Private.coffee terms](https://overpass.private.coffee/) before use. The latter
+restrict military and critical infrastructure uses. A failure skips all three OSM layers.
+Caches are per endpoint and `data_version`. Local and non-cacheable sources bypass them.
 For heavy or commercial use, point a `GwTileProvider` (kind *Vector*) at your own or a
 paid Overpass server and save it in `res://groundwork_providers/`.
 
