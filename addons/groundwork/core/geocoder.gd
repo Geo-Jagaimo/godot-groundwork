@@ -8,13 +8,15 @@ extends RefCounted
 ## explicit user action (no autocomplete), a distinct User-Agent, results cached,
 ## and "© OpenStreetMap contributors" shown.
 
-const NOMINATIM_URL := "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q="
+const POLICY_URL := "https://operations.osmfoundation.org/policies/nominatim/"
 const ATTRIBUTION := "Search: Nominatim, © OpenStreetMap contributors"
 const MIN_INTERVAL_MSEC := 1100
 
 static var _last_request_msec := -100000
 static var _cache := {}
 
+## Empty by default. Set a Nominatim-compatible search URL to opt in.
+var endpoint := ""
 var user_agent := GwTileFetcher.DEFAULT_USER_AGENT
 var _host: Node
 
@@ -50,6 +52,17 @@ static func parse_coordinates(text: String) -> Dictionary:
 	return {}
 
 
+static func valid_endpoint(url: String) -> bool:
+	var https := "^https://[a-zA-Z0-9.-]+"
+	var local := "^http://(?:localhost|127[.]0[.]0[.]1)"
+	var pattern := "(?:" + https + "|" + local + ")(?::[0-9]+)?/[^?#@\\\\\\s]*$"
+	return RegEx.create_from_string(pattern).search(url) != null
+
+
+func _cache_key(query: String) -> String:
+	return JSON.stringify([endpoint, query])
+
+
 ## Resolves [param text]. Returns {"lat", "lon", "zoom", "name"} and, for
 ## place names, "bbox" (GwGeoBBox); an empty Dictionary when nothing was found.
 func search(text: String) -> Dictionary:
@@ -57,10 +70,15 @@ func search(text: String) -> Dictionary:
 	if not parsed.is_empty():
 		return parsed
 	var q := text.strip_edges()
-	if q.is_empty():
+	var url := endpoint
+	if not valid_endpoint(url) or q.is_empty():
 		return {}
-	if _cache.has(q):
-		return _cache[q]
+	# Never send malformed numeric coordinates as a place-name query.
+	if RegEx.create_from_string("^[0-9+.,/\\s-]+$").search(q) != null:
+		return {}
+	var key := _cache_key(q)
+	if _cache.has(key):
+		return _cache[key]
 	var tree := Engine.get_main_loop() as SceneTree
 	# Reserve the next free slot before waiting, so overlapping searches queue
 	# up one second apart instead of firing together.
@@ -69,14 +87,18 @@ func search(text: String) -> Dictionary:
 	_last_request_msec = slot
 	if slot > now:
 		await tree.create_timer((slot - now) / 1000.0).timeout
-		if _cache.has(q):
-			return _cache[q]
+		if url != endpoint:
+			return {}
+		if _cache.has(key):
+			return _cache[key]
 
 	var req := HTTPRequest.new()
 	req.timeout = 15.0
+	req.max_redirects = 0
 	(_host if is_instance_valid(_host) else tree.root).add_child(req)
 	var err := req.request(
-		NOMINATIM_URL + q.uri_encode(), PackedStringArray(["User-Agent: " + user_agent])
+		url + "?format=jsonv2&limit=1&q=" + q.uri_encode(),
+		PackedStringArray(["User-Agent: " + user_agent])
 	)
 	if err != OK:
 		req.queue_free()
@@ -104,5 +126,5 @@ func search(text: String) -> Dictionary:
 				str(bb[1]).to_float(),
 				str(bb[3]).to_float()
 			)
-	_cache[q] = out
+	_cache[key] = out
 	return out

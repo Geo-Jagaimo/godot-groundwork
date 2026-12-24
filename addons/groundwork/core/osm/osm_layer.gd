@@ -191,6 +191,21 @@ func generate(
 		)
 	)
 
+	if provider != null:
+		# Preserve the shared provider resource for other scenes.
+		var layers := PackedStringArray()
+		if not building_meshes.is_empty():
+			layers.append("buildings")
+		if not road_meshes.is_empty():
+			layers.append("roads")
+		if water_mesh != null:
+			layers.append("water")
+		if layers.is_empty():
+			provider = null
+		else:
+			provider = provider.duplicate() as GwTileProvider
+			provider.attribution += "\nOpenStreetMap layers in this scene: " + ", ".join(layers)
+
 
 ## Saves building, road and water meshes. Existing materials are reused so that
 ## edits to them survive a re-import.

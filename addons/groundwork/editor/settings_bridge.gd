@@ -6,6 +6,7 @@ extends RefCounted
 
 const API_KEY_PREFIX := "groundwork/api_keys/"
 const CONCURRENCY := "groundwork/network/concurrency"
+const GEOCODER_ENDPOINT := "groundwork/geocoder/endpoint"
 const GEOCODER_ENABLED := "groundwork/geocoder/enabled"
 const DEFAULT_ELEVATION := "groundwork/defaults/elevation_provider"
 const DEFAULT_IMAGERY := "groundwork/defaults/imagery_provider"
@@ -17,7 +18,8 @@ const META_SECTION := "groundwork"
 static func register() -> void:
 	var es := EditorInterface.get_editor_settings()
 	_editor_setting(es, CONCURRENCY, 6, TYPE_INT, PROPERTY_HINT_RANGE, "1,16")
-	_editor_setting(es, GEOCODER_ENABLED, true, TYPE_BOOL)
+	_editor_setting(es, GEOCODER_ENABLED, false, TYPE_BOOL)
+	_editor_setting(es, GEOCODER_ENDPOINT, "", TYPE_STRING)
 	_project_setting(DEFAULT_ELEVATION, "terrarium_aws", TYPE_STRING)
 	_project_setting(DEFAULT_IMAGERY, "", TYPE_STRING)
 	_project_setting(
@@ -49,6 +51,12 @@ static func concurrency() -> int:
 
 static func geocoder_enabled() -> bool:
 	return bool(EditorInterface.get_editor_settings().get_setting(GEOCODER_ENABLED))
+
+
+static func geocoder_endpoint() -> String:
+	if not geocoder_enabled():
+		return ""
+	return str(EditorInterface.get_editor_settings().get_setting(GEOCODER_ENDPOINT)).strip_edges()
 
 
 static func project_default(name: String, fallback: Variant) -> Variant:
