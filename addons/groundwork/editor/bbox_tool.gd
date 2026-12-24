@@ -53,10 +53,6 @@ func get_bbox() -> GwGeoBBox:
 	)
 
 
-func is_dragging() -> bool:
-	return _drag_handle != Handle.NONE
-
-
 ## Starts a new selection at a normalized point.
 func begin_new(nx: float, ny: float) -> void:
 	nx = clampf(nx, 0.0, 1.0)

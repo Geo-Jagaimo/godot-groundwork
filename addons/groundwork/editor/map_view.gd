@@ -7,7 +7,6 @@ extends Control
 ## into imports.
 
 signal selection_changed(bbox: GwGeoBBox)
-signal view_changed
 
 enum Drag { NONE, PAN, SELECTION }
 
@@ -109,7 +108,7 @@ func set_view(lat: float, lon: float, p_zoom: float) -> void:
 	center_x = (lon + 180.0) / 360.0
 	center_y = GwTileMath.lat_to_tile_y(lat, 0)
 	zoom = clampf(p_zoom, MIN_ZOOM, MAX_ZOOM)
-	_view_updated()
+	queue_redraw()
 
 
 ## Zooms to show [param bbox] with some margin.
@@ -126,7 +125,7 @@ func fit_bbox(bbox: GwGeoBBox) -> void:
 		zoom = 15.0
 	else:
 		zoom = clampf(log(1.0 / (span * TILE)) / log(2.0), MIN_ZOOM, MAX_ZOOM)
-	_view_updated()
+	queue_redraw()
 
 
 func get_center_lat() -> float:
@@ -140,10 +139,6 @@ func get_center_lon() -> float:
 func set_selection(bbox: GwGeoBBox) -> void:
 	tool.set_bbox(bbox)
 	queue_redraw()
-
-
-func get_selection() -> GwGeoBBox:
-	return tool.get_bbox()
 
 
 func world_size() -> float:
@@ -407,7 +402,7 @@ func _pan_by(screen_delta: Vector2) -> void:
 	var w := world_size()
 	center_x = clampf(center_x + screen_delta.x / w, 0.0, 1.0)
 	center_y = clampf(center_y + screen_delta.y / w, 0.0, 1.0)
-	_view_updated()
+	queue_redraw()
 
 
 func _zoom_at(screen_pos: Vector2, dz: float) -> void:
@@ -416,9 +411,4 @@ func _zoom_at(screen_pos: Vector2, dz: float) -> void:
 	var after := screen_to_norm(screen_pos)
 	center_x = clampf(center_x + before[0] - after[0], 0.0, 1.0)
 	center_y = clampf(center_y + before[1] - after[1], 0.0, 1.0)
-	_view_updated()
-
-
-func _view_updated() -> void:
 	queue_redraw()
-	view_changed.emit()
