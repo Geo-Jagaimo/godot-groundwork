@@ -12,6 +12,8 @@ var undo_redo: EditorUndoRedoManager
 var map: MapView
 var panel: ImportPanel
 var _search: LineEdit
+var _notice := Label.new()
+var _policy := LinkButton.new()
 var _basemap_option: OptionButton
 var _basemaps: Array[GwTileProvider] = []
 var _area_label: Label
@@ -48,6 +50,12 @@ func _init() -> void:
 	_basemap_option.item_selected.connect(_on_basemap_selected)
 	top.add_child(_basemap_option)
 	add_child(top)
+	_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	add_child(_notice)
+	_policy.text = "Public Nominatim usage policy"
+	_policy.uri = GwGeocoder.POLICY_URL
+	_policy.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	add_child(_policy)
 
 	var split := VSplitContainer.new()
 	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -107,6 +115,8 @@ func _ready() -> void:
 	_basemap_option.custom_minimum_size.x = 150 * scale
 	map.custom_minimum_size.y = 220 * scale
 	_geocoder = GwGeocoder.new(self)
+	EditorInterface.get_editor_settings().settings_changed.connect(_refresh_search)
+	_refresh_search()
 	_overwrite_dialog = ConfirmationDialog.new()
 	_overwrite_dialog.title = "Overwrite Import"
 	_overwrite_dialog.ok_button_text = "Overwrite"
@@ -195,13 +205,26 @@ func _update_plan() -> void:
 	panel.set_plan(GwImportPlan.from_request(req, SettingsBridge.api_keys(panel.all_providers())))
 
 
+func _refresh_search() -> void:
+	_geocoder.endpoint = SettingsBridge.geocoder_endpoint()
+	var active := GwGeocoder.valid_endpoint(_geocoder.endpoint)
+	_search.placeholder_text = "Place, lat,lon or z/x/y" if active else "lat,lon or z/x/y"
+	_notice.visible = active
+	_policy.visible = active
+	if active:
+		_notice.text = (
+			"Place names go to %s on Enter. Avoid personal or confidential information.\n%s"
+			% [_geocoder.endpoint, GwGeocoder.ATTRIBUTION]
+		)
+
+
 func _on_search(text: String) -> void:
 	var coords := GwGeocoder.parse_coordinates(text)
 	var hit := coords
 	if coords.is_empty():
-		if not SettingsBridge.geocoder_enabled():
+		if not GwGeocoder.valid_endpoint(_geocoder.endpoint):
 			_show_status(
-				"Place search is disabled (Editor Settings > groundwork/geocoder/enabled)."
+				"Set a search endpoint and enable place search in Editor Settings > groundwork/geocoder."
 			)
 			return
 		if _searching:

@@ -341,6 +341,18 @@ func test_osm_buildings_and_roads() -> void:
 	scene.queue_free()
 
 
+func test_water_only_credits_are_accessible() -> void:
+	var req := _osm_request("water_credits")
+	req.include_water = true
+	var scene := await GwWorldBuilder.new().build_nodes(req)
+	add_child(scene)
+	assert_str(scene.get_attribution()).contains("layers in this scene: water")
+	assert_str(scene.get_attribution()).not_contains("buildings")
+	assert_object(scene.get_node_or_null("Attribution/Credits")).is_not_null()
+	assert_str(req.osm_provider.attribution).not_contains("layers in this scene")
+	scene.queue_free()
+
+
 func test_osm_failure_is_not_fatal() -> void:
 	var req := _osm_request("osm_missing")
 	req.include_buildings = true

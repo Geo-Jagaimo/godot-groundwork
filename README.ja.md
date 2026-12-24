@@ -11,13 +11,13 @@ GDScript のみで実装しており、GDExtension・GDAL・他のアドオン�
 
 ![OpenStreetMap の建物・道路を取り込んだ渋谷](docs/preview_osm.png)
 
-<sub>渋谷駅周辺。建物・道路 © OpenStreetMap contributors (ODbL)。出典：国土地理院「地理院タイル（標高タイル DEM5A、全国最新写真（シームレス））」を加工して作成</sub>
+<sub>渋谷駅周辺。建物・道路 [© OpenStreetMap contributors (ODbL)](https://www.openstreetmap.org/copyright)。出典：国土地理院「地理院タイル（標高タイル DEM5A、全国最新写真（シームレス））」を加工して作成</sub>
 
 ## クイックスタート
 
 1. `addons/groundwork/` をプロジェクトにコピーし、*プロジェクト → プロジェクト設定 → プラグイン*
    で **Godot-Groundwork** を有効にします。右側に **Geo** ドックが表示されます。
-2. 地名（または `緯度, 経度`）で検索し、地図上で **Shift+ドラッグ** して範囲を選択します。
+2. `緯度, 経度` または `z/x/y` を入力し（地名検索は要設定）、地図上で **Shift+ドラッグ** して範囲を選択します。
    標高プロバイダ（その範囲で使えれば航空写真も）を選び、OpenStreetMap の **Buildings** / **Roads** / **Water** にチェックを入れます。
 3. **Import** を押し、**Open Scene**（または **Add to Current Scene**）で開きます。
 
@@ -131,8 +131,14 @@ var h := world.sample_elevation(Vector2(pos.x, pos.z))
 `ATTRIBUTION.md` と `GwGeoReference.attribution` に正確な文言を書き出し、画面上のラベルも追加します。
 ラベルを外す場合はゲームのクレジット等に表示してください。商用利用の前に各規約（`ATTRIBUTION.md` にリンクあり）を確認してください。
 
-建物と道路は OpenStreetMap データの「生成物（Produced Work）」です。「© OpenStreetMap contributors」と表示し、
-データが [ODbL](https://www.openstreetmap.org/copyright) で提供されていることを、スプラッシュ画面やクレジットなどで明示してください。
+建物・道路・水域の描画を公開する場合は [© OpenStreetMap contributors · Open Database License (ODbL)](https://www.openstreetmap.org/copyright) を表示してください。
+既定の **Map credits** から詳細を開けます。マウスをキャプチャする場合や独自 UI を使う場合は、
+`get_attribution()` の内容をゲームのメニュー等から確認できるようにしてください。
+[ゲーム向けの表示指針](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines#Computer_games_and_simulations) も参照してください。
+
+描画用メッシュは通常 [生成物（Produced Work）](https://osmfoundation.org/wiki/Licence/Community_Guidelines/Produced_Work_-_Guideline) と考えられます。
+元の JSON や抽出可能なデータ、編集済みデータベースを配布するときは [ODbL 4.2〜4.6](https://opendatacommons.org/licenses/odbl/1-0/) を確認してください。
+派生データベースやそれに基づく生成物の公開利用では、条件に応じて継承許諾や機械可読なデータ・変更内容の提供が必要になります。ゲーム全体のソース公開が一律に必要になるわけではありません。
 
 ## スクリプトから使う
 
@@ -189,10 +195,9 @@ if result.ok:
 
 ゲーム内でデータの出典（`loader.scene_root.get_attribution()`）を表示してください。
 
-この場合、タイル（有効にすれば OpenStreetMap のデータも）はプレイヤーそれぞれのゲームが直接ダウンロードします。
-プリセットのプロバイダは、ボランティアや支援企業、行政が運営する無料の公開サーバーで、利用規約ではプレイヤー全員分の
-通信が合算されます。多くの人が遊ぶゲームでは、エディタで取り込んだシーンを同梱するか、プロバイダを自前のタイルサーバー・
-Overpass サーバーに向けてください。
+配布するゲームには、エディタで事前に生成したシーンの同梱を推奨します。実行時取得では各ゲームが選択した配信先に直接接続します。
+タイルごとに規約を確認し、[Overpass の公共インスタンス](https://dev.overpass-api.de/overpass-doc/en/preface/commons.html) にゲームの運用を依存させないでください。
+実行時にデータが必要な場合は自前のサーバーや契約サービスを利用してください。
 
 通信には、プロジェクト名とバージョン（`application/config/name`・`application/config/version`）から作った
 User-Agent が付きます。連絡先も含めたい場合は `loader.user_agent` を設定してください（例: `"MyGame/1.2 (+https://example.com)"`）。
@@ -202,12 +207,20 @@ User-Agent が付きます。連絡先も含めたい場合は `loader.user_agen
 | 置き場所 | キー | |
 |---|---|---|
 | エディタ設定 | `groundwork/network/concurrency` | 同時ダウンロード数（既定 6） |
-| エディタ設定 | `groundwork/geocoder/enabled` | Nominatim による地名検索 |
+| エディタ設定 | `groundwork/geocoder/enabled` | 地名検索を有効化（既定は無効） |
+| エディタ設定 | `groundwork/geocoder/endpoint` | Nominatim 互換の HTTPS 検索 URL。検索パスを含め、クエリ文字列は除く（既定は空）。ローカルホストは HTTP も可 |
 | エディタ設定 | `groundwork/api_keys/<id>` | プロバイダごとの API キー |
 | プロジェクト設定 | `groundwork/defaults/*` | 既定のプロバイダ・解像度・出力先 |
 | プロジェクト設定 | `groundwork/log_level` | コンソールのログレベル。直近の取り込みの全ログは `user://groundwork_last_import.log` |
 
 取得したタイルは `user://groundwork_cache/`（プロジェクト単位）にキャッシュされ、ドックからサイズ確認・消去ができます。
+
+座標とタイル番号はローカルで解析します。地名検索には上記の 2 項目を設定してください。
+Enter で表示中の送信先に地名を送ります。個人情報や機密情報は入力しないでください。
+[公開 Nominatim の利用方針](https://operations.osmfoundation.org/policies/nominatim/) では、アプリ全利用者の合計で毎秒 1 件が上限です。
+端末ごとの制限とキャッシュでは合算できないため、必要に応じて全体の頻度制御とキャッシュが可能なプロキシか別サービスを使ってください。
+
+不具合報告の際は、スクリーンショット、直近の取り込みログ、`import_request.tres`、`ATTRIBUTION.md` に残る地点や検索語を伏せ、API キーやキャッシュした応答は添付しないでください。
 
 ## ロードマップ
 

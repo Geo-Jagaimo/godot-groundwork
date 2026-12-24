@@ -11,13 +11,13 @@ load places while your game runs. Pure GDScript: no GDExtension, no GDAL, no oth
 
 ![Shibuya with OpenStreetMap buildings and roads](docs/preview_osm.png)
 
-<sub>Shibuya station area. Buildings and roads © OpenStreetMap contributors (ODbL). 出典：国土地理院「地理院タイル（標高タイル DEM5A、全国最新写真（シームレス））」を加工して作成</sub>
+<sub>Shibuya station area. Buildings and roads [© OpenStreetMap contributors (ODbL)](https://www.openstreetmap.org/copyright). 出典：国土地理院「地理院タイル（標高タイル DEM5A、全国最新写真（シームレス））」を加工して作成</sub>
 
 ## Quick start
 
 1. Copy `addons/groundwork/` into your project and enable **Godot-Groundwork** in
    *Project → Project Settings → Plugins*. A **Geo** dock appears on the right.
-2. Search for a place (or type `lat, lon`), then **Shift+drag** on the map to select an
+2. Enter `lat, lon` or `z/x/y` (place search is opt-in), then **Shift+drag** on the map to select an
    area. Choose an elevation provider (and imagery, if available for the area), and tick
    **Buildings** / **Roads** / **Water** for OpenStreetMap data.
 3. Press **Import**, then **Open Scene** — or **Add to Current Scene** and drop a
@@ -145,10 +145,17 @@ text to `ATTRIBUTION.md` and `GwGeoReference.attribution`, and adds an on-screen
 If you remove the label, put the attribution in your game's credits. Check each
 provider's terms (linked in `ATTRIBUTION.md`) before commercial use.
 
-Buildings and roads are a *Produced Work* of OpenStreetMap data: credit
-"© OpenStreetMap contributors" and say the data is available under the
-[ODbL](https://www.openstreetmap.org/copyright), for example on a splash screen or in the
-credits.
+For public use of rendered buildings, roads or water, display
+[© OpenStreetMap contributors · Open Database License (ODbL)](https://www.openstreetmap.org/copyright).
+The default overlay opens full **Map credits**. When using mouse capture or a custom UI,
+make the same details accessible in your menu via `get_attribution()`.
+See the [game attribution guidelines](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines#Computer_games_and_simulations).
+
+Rendered meshes typically qualify as a [Produced Work](https://osmfoundation.org/wiki/Licence/Community_Guidelines/Produced_Work_-_Guideline).
+Check [ODbL sections 4.2–4.6](https://opendatacommons.org/licenses/odbl/1-0/) before
+shipping raw JSON, extractable datasets or modified databases. Public use of a derivative
+database or works based on it may require share-alike licensing and machine-readable
+data or changes. This does not automatically extend to the game's source code.
 
 ## Scripting
 
@@ -206,11 +213,10 @@ if result.ok:
 
 Show the data attribution (`loader.scene_root.get_attribution()`) in your game.
 
-Each player's game then downloads the tiles itself, and OpenStreetMap data too if you
-turn it on. The preset providers are free public servers run by volunteers, sponsors or
-government agencies, and their usage policies count the traffic of all your players
-together. For a game that many people will play, import the places in the editor and
-ship the scenes, or point the providers at your own tile and Overpass servers.
+For distribution, bake scenes in the editor. Runtime downloads go directly from
+each game to each selected provider. Review tile terms individually. Avoid depending on
+[public Overpass instances](https://dev.overpass-api.de/overpass-doc/en/preface/commons.html)
+as a game backend. Choose your own or a contracted service for live data.
 
 Downloads identify your game with a User-Agent made from the project name and version
 (`application/config/name` and `application/config/version`). Set `loader.user_agent`
@@ -221,13 +227,24 @@ to add a contact address, e.g. `"MyGame/1.2 (+https://example.com)"`.
 | Where | Key | |
 |---|---|---|
 | Editor Settings | `groundwork/network/concurrency` | parallel downloads (default 6) |
-| Editor Settings | `groundwork/geocoder/enabled` | place search via Nominatim |
+| Editor Settings | `groundwork/geocoder/enabled` | opt in to place search (off by default) |
+| Editor Settings | `groundwork/geocoder/endpoint` | Nominatim-compatible HTTPS search URL, including the search path and no query string (empty by default). HTTP is also accepted on localhost. |
 | Editor Settings | `groundwork/api_keys/<id>` | per-provider API keys |
 | Project Settings | `groundwork/defaults/*` | default providers, resolution, output folder |
 | Project Settings | `groundwork/log_level` | console log level; the full log of the last import is in `user://groundwork_last_import.log` |
 
 Downloaded tiles are cached in `user://groundwork_cache/` (per project); the dock shows
 its size and can clear it.
+
+Coordinates and tile numbers are parsed locally. To search by name, configure both
+geocoder settings. Pressing Enter sends the name to the displayed service. Avoid personal
+or confidential information. The [public Nominatim policy](https://operations.osmfoundation.org/policies/nominatim/)
+limits the entire application to one request per second across users. Local throttling and
+caching cannot enforce this across devices. Use a shared rate-limited proxy with caching
+or another compatible service when needed.
+
+Before reporting a bug, redact locations and queries from screenshots, the last import log,
+`import_request.tres` and `ATTRIBUTION.md`. Never attach API keys or cached responses.
 
 ## Roadmap
 
