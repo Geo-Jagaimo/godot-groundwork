@@ -13,6 +13,6 @@ max_zoom = 0
 attribution = "© OpenStreetMap contributors. OpenStreetMap data is available under the Open Database License (ODbL): https://www.openstreetmap.org/copyright
 The buildings and roads in this scene are a Produced Work derived from OpenStreetMap data. Show this attribution where the scene is used publicly (for example on a splash screen or in the credits)."
 attribution_short = "© OpenStreetMap contributors (ODbL)"
-terms_url = "https://wiki.openstreetmap.org/wiki/Overpass_API#Public_Overpass_API_instances"
+terms_url = "https://overpass.private.coffee/"
 cache_ttl_days = 7
 avg_tile_kb = 0.0

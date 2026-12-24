@@ -31,6 +31,8 @@ enum Decoder { NONE, TERRARIUM, GSI_DEM }
 @export var terms_url := ""
 @export var cacheable := true
 @export var cache_ttl_days := 30
+## Change when replacing the Overpass dataset at the same endpoint.
+@export var data_version := ""
 ## Coverage as (south, west, north, east). Zero means global.
 @export var coverage_bbox := Vector4.ZERO
 ## Average tile size, only used for download estimates.

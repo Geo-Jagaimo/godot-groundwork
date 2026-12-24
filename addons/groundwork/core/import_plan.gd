@@ -73,12 +73,15 @@ func imagery_tile_list() -> Array[Vector3i]:
 ## Overpass endpoints to try, in order.
 func osm_endpoints() -> Array[GwTileProvider]:
 	var out: Array[GwTileProvider] = []
-	if request.osm_provider != null:
-		out.append(request.osm_provider)
-	if request.osm_provider == null or request.osm_use_fallbacks:
-		for p in GwProviderRegistry.list_providers(GwTileProvider.Kind.VECTOR):
-			if out.all(func(q: GwTileProvider) -> bool: return q.id != p.id):
-				out.append(p)
+	var primary := request.osm_provider
+	if primary == null:
+		primary = GwProviderRegistry.find("overpass_main")
+	if primary == null:
+		return out
+	out.append(primary)
+	var backup := request.osm_fallback_provider
+	if request.osm_use_fallbacks and backup != null and primary.id != backup.id:
+		out.append(backup)
 	return out
 
 

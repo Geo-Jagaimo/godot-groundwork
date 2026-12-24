@@ -65,14 +65,48 @@ func test_runtime_error_remark_is_a_failure() -> void:
 	assert_bool(GwOverpassClient._check_body('{"elements": []}')["ok"]).is_true()
 
 
-func test_cached_response_is_reused() -> void:
+class FakeClient:
+	extends GwOverpassClient
+	var calls := 0
+
+	func _fetch_one(
+		ep: GwTileProvider, _query: String, _token: GwCancellationToken, _host: Node
+	) -> Dictionary:
+		calls += 1
+		if ep.id == "down":
+			return {"ok": false, "error": "down"}
+		return _check_body('{"elements": []}')
+
+
+func test_cache_tracks_actual_endpoint_and_dataset() -> void:
+	var client := FakeClient.new()
+	client.cache = _client().cache
+	var ep := _endpoint("up")
+	ep.url_template = "https://example.invalid/api"
+	var down := _endpoint("down")
+	down.id = "down"
+	var endpoints: Array[GwTileProvider] = [down, ep]
+	var first := await client.fetch("q3", endpoints)
+	assert_bool(first["from_cache"]).is_false()
+	var second := await client.fetch("q3", endpoints)
+	assert_bool(second["from_cache"]).is_true()
+	assert_object(second["provider"]).is_same(ep)
+	assert_int(client.calls).is_equal(3)
+	ep.url_template += "/other"
+	assert_bool((await client.fetch("q3", endpoints))["from_cache"]).is_false()
+	ep.data_version = "2026"
+	assert_bool((await client.fetch("q3", endpoints))["from_cache"]).is_false()
+	ep.cacheable = false
+	assert_bool((await client.fetch("q3", endpoints))["from_cache"]).is_false()
+	await client.fetch("new", endpoints)
+	ep.cacheable = true
+	assert_bool((await client.fetch("new", endpoints))["from_cache"]).is_false()
+
+
+func test_local_endpoint_ignores_legacy_cache() -> void:
 	var client := _client()
-	var path := client.cache.blob_path(GwOverpassClient.CACHE_NAMESPACE, "q3", "json")
+	var path := client.cache.blob_path(GwOverpassClient.CACHE_NAMESPACE, "legacy", "json")
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	FileAccess.open(path, FileAccess.WRITE).store_string('{"elements": [1]}')
 	var endpoints: Array[GwTileProvider] = [_endpoint("missing.json")]
-	endpoints[0].cache_ttl_days = 7
-	var r: Dictionary = await client.fetch("q3", endpoints)
-	assert_bool(r["ok"]).is_true()
-	assert_bool(r["from_cache"]).is_true()
-	assert_str(r["text"]).is_equal('{"elements": [1]}')
+	assert_bool((await client.fetch("legacy", endpoints))["ok"]).is_false()

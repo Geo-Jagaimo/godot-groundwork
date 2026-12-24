@@ -95,8 +95,12 @@ var h := world.sample_elevation(Vector2(pos.x, pos.z))
 - マテリアルは `building_material.tres`・`<クラス>_material.tres`・`water_material.tres` として保存されます。自由に編集でき、再取り込みしても編集後のマテリアルが保たれます。
 - 現状の制限: 屋根は平屋根のみ、トンネルと地下の道は除外、橋は地形に沿う、交差点は重ねるだけ。
 
-公開 Overpass サーバーはボランティアが運営しており、混雑していることがよくあります。ドックは overpass-api.de、
-次にミラーを試し、取得に失敗しても建物・道路・水域が省かれるだけで地形の取り込みは完了します。大量利用や商用利用では、
+選択範囲の送信先は指定したサーバーのみです。**On failure** で予備の送信先も選べます。
+スクリプトでは `osm_fallback_provider` と `osm_use_fallbacks = true` の両方を指定します。
+[標準サーバーの方針](https://dev.overpass-api.de/overpass-doc/en/preface/commons.html) と
+[Private.coffee の利用条件](https://overpass.private.coffee/) を事前に確認してください。後者は軍事関連や重要インフラなどでの利用を制限しています。
+キャッシュは取得先と `data_version` ごとに分け、ローカルやキャッシュ禁止の取得先では使いません。
+取得に失敗すると建物・道路・水域を省いて地形の取り込みを続けます。大量利用や商用利用では、
 自前または有料の Overpass サーバーを指す `GwTileProvider`（種別 *Vector*）を `res://groundwork_providers/` に置いてください。
 
 ## プロバイダ

@@ -149,7 +149,12 @@ func test_osm_endpoints_order() -> void:
 	req.osm_use_fallbacks = true
 	var endpoints := GwImportPlan.from_request(req).osm_endpoints()
 	assert_str(endpoints[0].id).is_equal("custom_overpass")
-	assert_int(endpoints.size()).is_greater(1)
+	assert_int(endpoints.size()).is_equal(1)
+	req.osm_fallback_provider = GwProviderRegistry.find("overpass_main")
+	assert_int(GwImportPlan.from_request(req).osm_endpoints().size()).is_equal(2)
+	req.osm_use_fallbacks = false
+	req.osm_provider = null
+	assert_int(GwImportPlan.from_request(req).osm_endpoints().size()).is_equal(1)
 
 
 func test_512_px_elevation_provider() -> void:
