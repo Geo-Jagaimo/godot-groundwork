@@ -5,6 +5,17 @@ All notable changes to this project are documented here. The project uses
 release-please from [Conventional Commits](https://www.conventionalcommits.org/);
 1.0.1 and earlier follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.3](https://github.com/Geo-Jagaimo/godot-groundwork/compare/1.0.2...1.0.3) (2026-12-24)
+
+
+### Fixed
+
+* Defer obsolete file cleanup until the scene saves successfully ([6f54d84](https://github.com/Geo-Jagaimo/godot-groundwork/commit/6f54d84f7fecce6ccc909e9b446a48a3297cc4eb))
+* Preserve user files when re-importing a scene ([f348780](https://github.com/Geo-Jagaimo/godot-groundwork/commit/f348780301a7cb6ebcc8d9f7e3a854411401895d))
+* Protect user files with a per-import ownership manifest ([2100990](https://github.com/Geo-Jagaimo/godot-groundwork/commit/2100990237835404353b4343c94a37d658917f1e))
+* Restore files and cached resources after an import save failure ([9ca611f](https://github.com/Geo-Jagaimo/godot-groundwork/commit/9ca611fa3f63f43e8238c612cd317f6b5fad81de))
+* Restore the previous scene when an import fails to save ([edee5b5](https://github.com/Geo-Jagaimo/godot-groundwork/commit/edee5b5da13af8563a2b5eb4238dfde3425f1765))
+
 ## [1.0.2](https://github.com/Geo-Jagaimo/godot-groundwork/compare/1.0.1...1.0.2) (2026-10-24)
 
 
