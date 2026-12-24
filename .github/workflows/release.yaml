@@ -1,0 +1,73 @@
+name: Sync published release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing stable release tag (e.g. 1.0.4)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sync-release-${{ inputs.tag || github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: >-
+      (github.event_name == 'release' && !github.event.release.prerelease) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag || github.event.release.tag_name }}
+    steps:
+      # Run current tooling even for releases that predate this workflow.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - name: Package the tag and update the main checkout
+        run: python tools/release.py "$TAG" "$RUNNER_TEMP"
+      - name: Attach the add-on to the published release
+        run: |
+          if [[ -f "$RUNNER_TEMP/godot-groundwork.zip" ]]; then
+            gh release upload "$TAG" "$RUNNER_TEMP/godot-groundwork.zip"
+          fi
+      - name: Open a release sync pull request
+        shell: bash
+        run: |
+          version="${TAG#v}"
+          branch="chore/sync-release-$version"
+          files=(addons/groundwork/plugin.cfg addons/groundwork/core/tile_fetcher.gd CHANGELOG.md)
+          git add -- "${files[@]}"
+          if git diff --cached --quiet; then
+            echo "Already synced on main"
+            exit 0
+          fi
+          existing=$(gh pr list --head "$branch" --base main --state open --json url --jq '.[0].url // empty')
+          if [[ -n "$existing" ]]; then
+            echo "Already open at $existing"
+            exit 0
+          fi
+          title="chore: Sync release $version"
+          if git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+            # A previous run may have pushed successfully before PR creation failed.
+            git diff --cached --exit-code "origin/$branch" -- "${files[@]}"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "$title"
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+          gh pr create --head "$branch" --base main --title "$title" \
+            --body "Sync add-on metadata and the changelog for [${TAG}](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${TAG})."
