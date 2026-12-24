@@ -154,10 +154,10 @@ func _compute(api_keys: Dictionary) -> void:
 			"Provider '%s' has no elevation decoder." % req.elevation_provider.get_label()
 		)
 		return
-	if req.import_name.strip_edges().is_empty() or not req.import_name.is_valid_filename():
-		errors.append("Name must be a valid file name.")
-	if not req.output_dir.begins_with("res://"):
-		errors.append("Output folder must be inside the project (res://).")
+	if not req.has_safe_output_path():
+		errors.append(
+			"Choose a valid name and a folder inside res:// without links or parent paths."
+		)
 	if req.chunk_size < 16 or req.chunk_size > 512:
 		errors.append("Chunk size must be between 16 and 512.")
 		return
