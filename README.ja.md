@@ -16,7 +16,7 @@
 
 ### アドオンを入れる
 
-- **既存のプロジェクトで使う**　[ZIP をダウンロード](https://github.com/Geo-Jagaimo/godot-groundwork/archive/refs/heads/main.zip)して展開し、`addons/groundwork/` をプロジェクトにコピーします。`res://addons/groundwork/plugin.cfg` があれば正しい配置です。
+- **既存のプロジェクトで使う**　[最新版の godot-groundwork.zip をダウンロード](https://github.com/Geo-Jagaimo/godot-groundwork/releases/latest/download/godot-groundwork.zip)して展開し、`addons/groundwork/` をプロジェクトにコピーします。`res://addons/groundwork/plugin.cfg` があれば正しい配置です。配布用 ZIP の生成中は[開発版の ZIP](https://github.com/Geo-Jagaimo/godot-groundwork/archive/refs/heads/main.zip) も利用できます。
 - **デモで歩いてみる**　`git clone https://github.com/Geo-Jagaimo/godot-groundwork.git` を実行し、リポジトリ直下の `project.godot` を開きます。配布 ZIP にはデモ、テスト、開発ツールは含まれません。
 
 **プロジェクト → プロジェクト設定 → プラグイン** で **Godot-Groundwork** を有効にすると、右側に **Geo** ドックが開きます。Godot 標準ノードを使うため、GDAL や追加のアドオンは不要です。同梱の配信先から地図や地形を初めて取得するときはネット接続が必要です。
@@ -235,6 +235,7 @@ godot --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd \
   --ignoreHeadlessMode -c -a res://addons/groundwork/tests/unit
 gdlint addons/groundwork demo tools
 gdformat --check addons/groundwork demo tools
+python3 -B -m unittest discover -s tools -p 'test_*.py'  # Python 3.12
 ```
 
 エディタ統合テストにはネット接続が必要です。富士山のデータを取得して `res://geo/selftest/` に書き込むので、この名前はテスト用に空けておいてください。
@@ -245,6 +246,8 @@ godot --headless --editor --path . -- --groundwork-selftest
 
 `git config core.hooksPath tools/hooks` でコミット前の検査を有効にできます。コミットメッセージは [Conventional Commits](https://www.conventionalcommits.org/) に従います。
 
-リリース時は `addons/groundwork/plugin.cfg` の `version` と `addons/groundwork/core/tile_fetcher.gd` の `DEFAULT_USER_AGENT` の版をそろえ、`CHANGELOG.md` を更新します。対象コミットに同じ版番号のタグを付け、GitHub でリリースを公開します。
+GitHub で `1.0.5` や `v1.0.5` のようなタグを指定し、正式リリースを手動で公開します。リリースノートは **Generate release notes** で生成するか、自分で書けます。公開すると **Sync published release** がタグの内容をもとに `plugin.cfg` と既定の User-Agent に版番号を反映し、`godot-groundwork.zip` をリリースに添付します。GitHub 標準のソースアーカイブにはタグ時点の内容が残ります。
+
+自動作成された PR をマージすると、両方の版番号と `CHANGELOG.md` が `main` に反映されます。リリース本文が空なら、変更履歴用のノートを自動生成します。再実行や過去のリリースへの適用は **Actions → Sync published release → Run workflow** で `main` を選び、実際のタグ名（例 `1.0.4`）を入力します。既存の添付ファイルは上書きしません。公開後のファイル追加と GitHub Actions による PR 作成を許可しておいてください。
 
 </details>

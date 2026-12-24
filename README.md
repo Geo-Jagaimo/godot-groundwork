@@ -16,7 +16,7 @@
 
 ### Install the add-on
 
-- **In an existing project**, [download the ZIP](https://github.com/Geo-Jagaimo/godot-groundwork/archive/refs/heads/main.zip), extract it and copy `addons/groundwork/` into your project. Check that `res://addons/groundwork/plugin.cfg` exists.
+- **In an existing project**, [download the latest godot-groundwork.zip](https://github.com/Geo-Jagaimo/godot-groundwork/releases/latest/download/godot-groundwork.zip), extract it and copy `addons/groundwork/` into your project. Check that `res://addons/groundwork/plugin.cfg` exists. If packaging is still running, the [development ZIP](https://github.com/Geo-Jagaimo/godot-groundwork/archive/refs/heads/main.zip) is also available.
 - **To walk around in the demo**, run `git clone https://github.com/Geo-Jagaimo/godot-groundwork.git` and open the repository's `project.godot`. The distribution ZIP omits the demo, tests and development tools.
 
 Enable **Godot-Groundwork** under **Project → Project Settings → Plugins**. The **Geo** dock appears on the right. Groundwork uses standard Godot nodes and runs without GDAL or other add-ons. The built-in services need an internet connection to fetch uncached maps and terrain.
@@ -235,6 +235,7 @@ godot --headless --path . -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd \
   --ignoreHeadlessMode -c -a res://addons/groundwork/tests/unit
 gdlint addons/groundwork demo tools
 gdformat --check addons/groundwork demo tools
+python3 -B -m unittest discover -s tools -p 'test_*.py'  # Python 3.12
 ```
 
 The editor integration test uses the network and imports Mt. Fuji into `res://geo/selftest/`. Reserve that name for the test.
@@ -245,6 +246,8 @@ godot --headless --editor --path . -- --groundwork-selftest
 
 Run `git config core.hooksPath tools/hooks` to enable pre-commit checks. Use [Conventional Commits](https://www.conventionalcommits.org/).
 
-For a release, update `version` in `addons/groundwork/plugin.cfg` and the version in `DEFAULT_USER_AGENT` in `addons/groundwork/core/tile_fetcher.gd` together. Update `CHANGELOG.md`, tag the target commit with the same version number and publish the release on GitHub.
+Publish a stable GitHub release manually with a tag like `1.0.5` or `v1.0.5`. Use **Generate release notes** or write your own. **Sync published release** builds `godot-groundwork.zip` from that tag, stamps the version in `plugin.cfg` and the default User-Agent, and attaches the ZIP to the release. GitHub's source archives keep the original tagged files.
+
+Merge the workflow's PR to sync both fields and `CHANGELOG.md` on `main`. If the release description is empty, the workflow generates notes for the changelog. To retry or package an older release, go to **Actions → Sync published release → Run workflow**, select `main` and enter the exact tag (e.g. `1.0.4`). The workflow never replaces an existing asset. Releases must allow new attachments, and GitHub Actions must be allowed to create pull requests.
 
 </details>
