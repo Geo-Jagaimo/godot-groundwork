@@ -234,7 +234,12 @@ Lint / format は [gdtoolkit](https://github.com/Scony/godot-gdscript-toolkit) 4
 `git config core.hooksPath tools/hooks` を実行しておくと、コミットのたびにステージしたファイルに対して両方が走ります。
 
 コミットメッセージは [Conventional Commits](https://www.conventionalcommits.org/)（`feat:`、`fix:`、`docs:` など）で書きます。
-[release-please](https://github.com/googleapis/release-please) がリリース PR を開いたまま保ち、バージョンを上げて `feat` と `fix` のコミットを `CHANGELOG.md` に追記します。この PR をマージするとタグとリリースが作られます。
+
+### 手動リリース
+
+`addons/groundwork/plugin.cfg` の `version` と
+`addons/groundwork/core/tile_fetcher.gd` の `DEFAULT_USER_AGENT` のバージョンを合わせて更新します。
+変更内容を `CHANGELOG.md` に記録し、リリース対象のコミットに同じバージョン番号（例 `1.0.3`）のタグを付けて、GitHub でリリースを公開します。
 
 ## ライセンス
 

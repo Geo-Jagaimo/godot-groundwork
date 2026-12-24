@@ -1,9 +1,7 @@
 # Changelog
 
 All notable changes to this project are documented here. The project uses
-[Semantic Versioning](https://semver.org/). Releases after 1.0.1 are written by
-release-please from [Conventional Commits](https://www.conventionalcommits.org/);
-1.0.1 and earlier follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+[Semantic Versioning](https://semver.org/).
 
 ## [1.0.3](https://github.com/Geo-Jagaimo/godot-groundwork/compare/1.0.2...1.0.3) (2026-12-24)
 
