@@ -132,9 +132,12 @@ partial coverage), the tile is cut from the closest lower zoom level instead; an
 still missing is interpolated. Providers with 512 px tiles (`GwTileProvider.tile_size`)
 are used at full resolution.
 
-To spare the shared servers, one import downloads at most 5,000 tiles (elevation and
-imagery together; you are warned above 2,000). Split large areas, or lower the
-resolution or the imagery detail.
+The plan allows 5,000 remote tiles (warning above 2,000). The same limit applies
+to new download jobs across elevation, missing tiles’ parents and imagery, excluding retries.
+The terrain estimate includes meshes, LOD, collision and imagery. The default budget is
+2,048 MiB (`GwImportRequest.terrain_budget_mib`). It excludes OSM and is an estimate,
+not a measured peak. Water is skipped with a warning above 1.5 million vertices.
+Reduce detail or split large areas.
 
 A global imagery preset is not included yet: we only ship sources whose terms clearly
 allow embedding in games. You can add your own provider by saving a `GwTileProvider`

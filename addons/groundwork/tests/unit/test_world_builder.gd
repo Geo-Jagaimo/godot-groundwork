@@ -363,6 +363,7 @@ func test_missing_tile_filled_from_parent() -> void:
 		TILE_ROOT.path_join("terrarium/%d/%d/%d.png" % [parent.z, parent.x, parent.y])
 	)
 	assert_bool(result.ok).override_failure_message(result.error_message).is_true()
+	assert_int(result.stats["parent_tiles"]).is_equal(1)
 	var warned := result.warnings.any(func(w: String) -> bool: return w.contains("lower zoom"))
 	assert_bool(warned).is_true()
 	var scene := auto_free((load(result.scene_path) as PackedScene).instantiate()) as GwSceneRoot

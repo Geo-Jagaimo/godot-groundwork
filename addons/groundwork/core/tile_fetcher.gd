@@ -36,6 +36,10 @@ class Job:
 	var handler: Callable
 
 
+## Set per import. Cache hits, coalesced requests and retries do not start new jobs.
+var remote_limit := -1
+var remote_started := 0
+var remote_skipped := 0
 var concurrency := 6
 var timeout_sec := 30.0
 var user_agent := DEFAULT_USER_AGENT
@@ -77,6 +81,12 @@ func request_tile(provider: GwTileProvider, tile: Vector3i, callback: Callable) 
 	if _jobs.has(url):
 		(_jobs[url] as Job).callbacks.append(callback)
 		return
+	if not provider.is_local():
+		if remote_limit >= 0 and remote_started >= remote_limit:
+			remote_skipped += 1
+			callback.call(tile, Status.FAILED, PackedByteArray())
+			return
+		remote_started += 1
 	var job := Job.new()
 	job.url = url
 	job.provider = provider

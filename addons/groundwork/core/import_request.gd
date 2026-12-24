@@ -10,6 +10,8 @@ extends Resource
 
 @export_group("Elevation")
 @export var elevation_provider: GwTileProvider
+## Planning budget for terrain, LOD, collision and imagery. Excludes OSM.
+@export_range(1, 65536, 1, "or_greater", "suffix:MiB") var terrain_budget_mib := 2048
 ## Desired heightfield spacing; the closest available zoom level is used.
 @export_range(0.5, 500.0, 0.5, "suffix:m") var target_resolution_m := 10.0
 ## Use every Nth sample (1, 2 or 4) to lighten meshes, e.g. for mobile.

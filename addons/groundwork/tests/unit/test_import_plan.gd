@@ -101,7 +101,9 @@ func test_errors() -> void:
 
 
 func test_warnings() -> void:
-	var plan := GwImportPlan.from_request(_request(25000.0))
+	var req := _request(25000.0)
+	req.mesh_decimation = 2
+	var plan := GwImportPlan.from_request(req)
 	assert_bool(plan.is_valid()).is_true()
 	assert_bool(plan.warnings.size() > 0).is_true()
 	var high := GwImportPlan.from_request(_request(2000.0, 65.0))
@@ -202,6 +204,8 @@ func test_tile_limit() -> void:
 	var req := _request(25000.0)
 	req.imagery_provider = _provider(GwTileProvider.Kind.IMAGERY, 18)
 	req.imagery_zoom_offset = 3
+	# Isolate server limits from the independent terrain memory budget.
+	req.terrain_budget_mib = 16384
 	# Local providers (files) put no load on a server and are not limited.
 	assert_bool(GwImportPlan.from_request(req).is_valid()).is_true()
 	req.imagery_provider.url_template = "https://example.invalid/{z}/{x}/{y}.png"
@@ -217,3 +221,40 @@ func test_tile_limit() -> void:
 	assert_bool(plan.is_valid()).is_true()
 	var warned := Array(plan.warnings).any(func(w: String) -> bool: return w.contains("tiles"))
 	assert_bool(warned).is_true()
+
+
+func test_memory_budget_catches_large_dem_before_fetch() -> void:
+	var req := _request(14500.0)
+	req.bbox = GwGeoBBox.from_center_size(35.6595, 139.7005, 14500.0, 14500.0)
+	req.elevation_provider = _provider(GwTileProvider.Kind.ELEVATION, 17)
+	req.target_resolution_m = 1.0
+	var plan := GwImportPlan.from_request(req)
+	assert_bool(plan.is_valid()).is_false()
+	assert_str(" ".join(plan.errors)).contains("MiB")
+	assert_int(plan.estimated_mesh_bytes).is_greater(15000000000)
+	req = _request()
+	plan = GwImportPlan.from_request(req)
+	assert_int(plan.estimated_collision_bytes).is_greater(0)
+	assert_int(plan.estimated_lod_bytes).is_greater(0)
+	req.terrain_budget_mib = 1
+	req.imagery_provider = _provider(GwTileProvider.Kind.IMAGERY, 18)
+	plan = GwImportPlan.from_request(req)
+	assert_int(plan.estimated_imagery_bytes).is_greater(0)
+	assert_bool(plan.is_valid()).is_false()
+
+
+func test_exhausted_tile_budget_still_serves_cache() -> void:
+	var p := _provider(GwTileProvider.Kind.IMAGERY)
+	p.url_template = "https://example.invalid/{z}/{x}/{y}"
+	var cache := GwTileCache.new("user://test_import_budget")
+	cache.store(p, Vector3i.ZERO, PackedByteArray([1]))
+	var fetcher := GwTileFetcher.new(null, cache)
+	fetcher.remote_limit = 0
+	var tiles: Array[Vector3i] = [Vector3i.ZERO, Vector3i.ONE]
+	var response := await fetcher.fetch_tiles(p, tiles)
+	assert_int(response["failed"].size()).is_equal(1)
+	assert_int(response["data"].size()).is_equal(1)
+	assert_int(fetcher.remote_skipped).is_equal(1)
+	assert_int(fetcher.remote_started).is_equal(0)
+	fetcher.dispose()
+	cache.clear()
