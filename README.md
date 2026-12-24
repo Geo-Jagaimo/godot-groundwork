@@ -38,7 +38,8 @@ res://geo/<name>/
 │                            └── Roads → Residential, Primary, … (MeshInstance3D per road class)
 ├── georef.tres            GwGeoReference: origin, scale, attribution
 ├── heightfield.res        GwHeightfield: the full elevation grid
-├── import_request.tres    every setting, to re-import the same area
+├── import_request.tres    settings for re-import (overwrite permission resets)
+├── .groundwork-files.json generated file paths and hashes
 ├── ATTRIBUTION.md         who to credit
 ├── terrain/               chunk_XXX_YYY.mesh / _lod1.mesh / .png / _collision.res
 ├── buildings/             chunk_XXX_YYY.mesh / _collision.res, building_material.tres
@@ -54,6 +55,16 @@ res://geo/<name>/
 - PNG textures go through the editor's import pipeline (VRAM compressed, mipmaps).
 - A small attribution label (`CanvasLayer`) is added to the scene; keep it, or credit
   the data elsewhere (see below).
+
+### Re-importing safely
+
+An overwrite updates unchanged generated files and removes obsolete ones only after
+the scene saves successfully. Edited materials are reused. Keep `.groundwork-files.json`
+with the output folder so the importer can verify which files it owns.
+
+If a destination is edited or untracked, the import stops before writing. This includes
+outputs from older versions without a manifest. Import under a new name and transfer
+any edits you want to keep.
 
 ## Coordinates
 
